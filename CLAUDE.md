@@ -19,7 +19,7 @@ Idioma de la interfaz y de la documentación: español. Moneda por defecto: Bs (
    Alerta temprana cuando el gasto o el atraso se desvían.
 
 ### Versión 2 (no construir todavía)
-3. **Súper de insumos / marketplace**: ferreterías y proveedores locales publican y actualizan sus propios
+3. **Súper de insumos / marketplace** (hoy existe la lista de precios propia de cada dueño, `Insumo`): ferreterías y proveedores locales publican y actualizan sus propios
    precios; el presupuesto de las fases pendientes se recalcula con precios vivos.
 4. Cotizaciones rápidas de subcontratistas (plomería, carpintería, mampostería) para tener un número externo
    con el cual compararse.
@@ -91,6 +91,13 @@ Ver docs/plan-mvp.md. Python 3.12 en local y en producción.
   - [x] "Gastos generales" como costo indirecto (nivel de esfuerzo: EV = PV, fechas de la obra si no tiene
         propias): sin alertas de fechas ni avance y sin atrasar a la obra; íconos PNG 192/512;
         `python -m app.cambiar_clave` para dar clave temporal a un dueño; 131 tests.
+  - [x] Lista de precios de insumos (pantalla "Precios", menú inferior): el dueño agrega, cambia, quita o pega
+        desde Excel (Nombre, Unidad, Precio, Dónde se compra); el encargado la consulta. Al registrar un gasto se
+        elige el insumo y se pone la cantidad (monto = cantidad × precio pagado, opción de guardar el precio nuevo);
+        los materiales del cronograma la sugieren al escribir. Gastos corregibles mientras el día está abierto
+        (dueño: todos; encargado: los suyos), con `editado_en`. La cola sin señal también guarda si el servidor
+        responde 5xx. Textos de la interfaz con palabras de obra (trabajo, etapa, fecha clave, ritmo,
+        rendimiento de la plata) en vez de partida/fase/hito/SPI/CPI; 139 tests.
   - [ ] Prueba en celular real (antes de pasar el link a constructores)
   - [x] Dockerfile, CI (GitHub Actions: lint, tests, migraciones en PostgreSQL, build), README,
         `render.yaml` (Railway tenía cerradas las cuentas nuevas); Python 3.12. Plan de publicación y cobro acordado: fotos a R2, respaldos, Brevo, cobros por QR.

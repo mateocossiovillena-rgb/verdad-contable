@@ -12,7 +12,7 @@ import {
   reintentarPendiente,
   type Pendiente,
 } from "../cola";
-import { IconoAlerta, IconoAtras, IconoCampana, IconoCuenta, IconoObras, IconoSinSenal } from "./iconos";
+import { IconoAlerta, IconoAtras, IconoCampana, IconoCuenta, IconoInsumos, IconoObras, IconoSinSenal } from "./iconos";
 import { Avisos } from "./ui";
 
 /** Estructura de cada pantalla: barra superior, contenido y menú inferior. */
@@ -78,6 +78,10 @@ function MenuInferior() {
         <NavLink to="/obras" className={clase}>
           <IconoObras tamano={22} />
           Obras
+        </NavLink>
+        <NavLink to="/insumos" className={clase}>
+          <IconoInsumos tamano={22} />
+          Precios
         </NavLink>
         {esDueno && (
           <NavLink to="/alertas" className={clase}>

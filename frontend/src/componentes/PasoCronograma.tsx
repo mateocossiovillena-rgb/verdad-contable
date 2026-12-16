@@ -219,7 +219,7 @@ export function PasoCronograma({ e, obraId }: { e: Estimacion; obraId: string })
       </Tarjeta>
 
       <Tarjeta>
-        <h2 className="mb-3 font-semibold text-stone-900">Pasos del proyecto y ruta crítica</h2>
+        <h2 className="mb-3 font-semibold text-stone-900">Pasos de la obra (en rojo, los que no pueden atrasarse)</h2>
         <Gantt cronograma={comoCronograma(p)} vistaPrevia />
         <details className="mt-3">
           <summary className="flex min-h-10 cursor-pointer items-center text-sm font-medium text-stone-700">
@@ -236,7 +236,7 @@ export function PasoCronograma({ e, obraId }: { e: Estimacion; obraId: string })
                 </div>
                 <p className="mt-0.5 text-stone-600">
                   {paso.personas} personas · {dias(paso.dias_trabajo)} de trabajo
-                  {paso.critica ? " · ruta crítica" : ` · puede atrasarse ${dias(paso.holgura_dias)}`}
+                  {paso.critica ? " · no puede atrasarse" : ` · puede atrasarse ${dias(paso.holgura_dias)}`}
                 </p>
                 {paso.predecesoras.length > 0 && (
                   <p className="mt-0.5 text-stone-500">
@@ -263,7 +263,7 @@ export function PasoCronograma({ e, obraId }: { e: Estimacion; obraId: string })
         {hayActual && (
           <fieldset>
             <legend className="mb-1.5 text-sm font-medium text-stone-800">
-              La obra ya tiene {p.actividades_actuales} {p.actividades_actuales === 1 ? "actividad" : "actividades"}
+              La obra ya tiene {p.actividades_actuales} {p.actividades_actuales === 1 ? "trabajo" : "trabajos"}
             </legend>
             <div className="grid grid-cols-2 gap-2">
               <OpcionGrande activo={modo === "agregar"} onClick={() => { setModo("agregar"); setSeguro(false); }}>
@@ -326,7 +326,7 @@ function FilaOficio({
       <div className="min-w-0 flex-1 basis-48">
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-medium text-stone-900">{o.nombre}</span>
-          {o.en_ruta_critica && <Pildora tono="problema">Ruta crítica</Pildora>}
+          {o.en_ruta_critica && <Pildora tono="problema">No puede atrasarse</Pildora>}
         </div>
         <p className="text-sm tabular-nums text-stone-600">
           {o.personas_por_cuadrilla} por cuadrilla · {o.pasos} {o.pasos === 1 ? "paso" : "pasos"} · {dias(o.dias_trabajo)} de trabajo

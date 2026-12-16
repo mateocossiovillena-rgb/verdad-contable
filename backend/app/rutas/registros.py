@@ -18,11 +18,13 @@ from app.esquemas import (
     AvanceSalida,
     CierreEntrada,
     Dia,
+    GastoEdicion,
     GastoEntrada,
     GastoSalida,
     TipoGasto,
 )
-from app.modelos import TIPOS_GASTO, Avance, CierreDia, Gasto, Partida, Usuario
+from app.modelos import ROL_DUENO, TIPOS_GASTO, Avance, CierreDia, Gasto, Insumo, Partida, Usuario, ahora
+from app.rutas.insumos import insumo_visible
 from app.seguridad import obra_propia, obra_visible, partida_visible, solo_dueno, usuario_actual
 
 rutas = APIRouter(prefix="/api", tags=["registros"])
@@ -51,16 +53,10 @@ def registrar_gasto(
                 raise HTTPException(status.HTTP_409_CONFLICT, "Registro duplicado")
             response.status_code = status.HTTP_200_OK
             return _gasto_salida(sesion, repetido)
-    fecha = datos.fecha or servicios.hoy()
-    if fecha > servicios.hoy():
-        raise HTTPException(422, "No se pueden registrar gastos de días futuros")
+    fecha = _fecha_valida(datos.fecha)
     servicios.exigir_dia_abierto(sesion, obra_id, fecha)
-    if datos.partida_id is None:
-        partida = servicios.partida_generales(sesion, obra)
-    else:
-        partida = sesion.get(Partida, datos.partida_id)
-        if partida is None or partida.obra_id != obra_id:
-            raise HTTPException(422, "La partida no es de esta obra")
+    partida = _partida_del_gasto(sesion, obra, datos.partida_id)
+    insumo = _insumo_del_gasto(sesion, usuario, datos)
     gasto = Gasto(
         obra_id=obra_id,
         partida_id=partida.id,
@@ -72,8 +68,89 @@ def registrar_gasto(
         foto=servicios.guardar_foto(datos.foto_base64),
         usuario_id=usuario.id,
         id_cliente=datos.id_cliente,
+        insumo_id=insumo.id if insumo else None,
+        cantidad=datos.cantidad if insumo else None,
+        precio_unitario=datos.precio_unitario if insumo else None,
     )
     sesion.add(gasto)
+    sesion.commit()
+    return _gasto_salida(sesion, gasto)
+
+
+def _fecha_valida(fecha: date | None) -> date:
+    fecha = fecha or servicios.hoy()
+    if fecha > servicios.hoy():
+        raise HTTPException(422, "No se pueden registrar gastos de días futuros")
+    return fecha
+
+
+def _partida_del_gasto(sesion: Session, obra, partida_id: int | None) -> Partida:
+    if partida_id is None:
+        return servicios.partida_generales(sesion, obra)
+    partida = sesion.get(Partida, partida_id)
+    if partida is None or partida.obra_id != obra.id:
+        raise HTTPException(422, "Ese trabajo no es de esta obra")
+    return partida
+
+
+def _insumo_del_gasto(sesion: Session, usuario: Usuario, datos: GastoEntrada) -> Insumo | None:
+    """El insumo elegido (de la lista del dueño). Si se pidió, guarda el precio pagado en la lista."""
+    if datos.insumo_id is None:
+        return None
+    insumo = insumo_visible(sesion, usuario, datos.insumo_id)
+    if datos.actualizar_precio and datos.precio_unitario is not None and insumo.precio != datos.precio_unitario:
+        insumo.precio = datos.precio_unitario
+        insumo.actualizado_en = ahora()
+    return insumo
+
+
+def _gasto_editable(sesion: Session, usuario: Usuario, gasto_id: int) -> Gasto:
+    """El dueño corrige cualquier gasto de sus obras; el encargado, solo los que registró él."""
+    gasto = sesion.get(Gasto, gasto_id)
+    if gasto is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Gasto no encontrado")
+    obra_visible(sesion, usuario, gasto.obra_id)
+    if usuario.rol != ROL_DUENO and gasto.usuario_id != usuario.id:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Solo puedes corregir los gastos que registraste tú")
+    return gasto
+
+
+@rutas.get("/gastos/{gasto_id}", response_model=GastoSalida)
+def ver_gasto(gasto_id: int, usuario: Usuario = Depends(usuario_actual), sesion: Session = Depends(obtener_sesion)):
+    return _gasto_salida(sesion, _gasto_editable(sesion, usuario, gasto_id))
+
+
+@rutas.put("/gastos/{gasto_id}", response_model=GastoSalida)
+def corregir_gasto(
+    gasto_id: int,
+    datos: GastoEdicion,
+    usuario: Usuario = Depends(usuario_actual),
+    sesion: Session = Depends(obtener_sesion),
+):
+    gasto = _gasto_editable(sesion, usuario, gasto_id)
+    if gasto.anulado:
+        raise HTTPException(status.HTTP_409_CONFLICT, "El gasto está anulado; no se puede corregir")
+    obra = obra_visible(sesion, usuario, gasto.obra_id)
+    fecha = _fecha_valida(datos.fecha or gasto.fecha)
+    servicios.exigir_dia_abierto(sesion, gasto.obra_id, gasto.fecha)
+    servicios.exigir_dia_abierto(sesion, gasto.obra_id, fecha)
+    partida = _partida_del_gasto(sesion, obra, datos.partida_id)
+    insumo = _insumo_del_gasto(sesion, usuario, datos)
+    gasto.fecha = fecha
+    gasto.partida_id = partida.id
+    gasto.monto = datos.monto
+    gasto.tipo = datos.tipo
+    gasto.descripcion = datos.descripcion.strip()
+    gasto.con_factura = datos.con_factura
+    gasto.insumo_id = insumo.id if insumo else None
+    gasto.cantidad = datos.cantidad if insumo else None
+    gasto.precio_unitario = datos.precio_unitario if insumo else None
+    if datos.foto_base64:
+        gasto.foto = servicios.guardar_foto(datos.foto_base64)
+    elif datos.quitar_foto:
+        gasto.foto = None
+    gasto.editado_en = ahora()
+    gasto.editado_por = usuario.id
     sesion.commit()
     return _gasto_salida(sesion, gasto)
 
@@ -139,7 +216,7 @@ def exportar_gastos(
     libro = Workbook()
     hoja = libro.active
     hoja.title = "Gastos"
-    encabezados = ["Fecha", "Partida", "Tipo", "Descripción", f"Monto ({obra.moneda})", "Con factura", "Registró"]
+    encabezados = ["Fecha", "Trabajo", "Tipo", "Descripción", f"Monto ({obra.moneda})", "Con factura", "Registró"]
     hoja.append(encabezados)
     for celda in hoja[1]:
         celda.font = Font(bold=True)

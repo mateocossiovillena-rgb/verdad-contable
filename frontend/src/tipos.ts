@@ -5,8 +5,8 @@ export type TipoGasto = "material" | "mano_obra" | "subcontrato" | "caja_chica" 
 export const TIPOS_GASTO: Record<TipoGasto, string> = {
   material: "Material",
   mano_obra: "Mano de obra",
-  subcontrato: "Subcontrato",
-  caja_chica: "Caja chica",
+  subcontrato: "Contratista",
+  caja_chica: "Gastos menores",
   transporte: "Transporte",
 };
 
@@ -91,6 +91,31 @@ export interface Gasto {
   creado_en: string;
   anulado: boolean;
   motivo_anulacion: string;
+  insumo_id: number | null;
+  insumo_nombre: string;
+  insumo_unidad: string;
+  cantidad: number | null;
+  precio_unitario: number | null;
+  editado_en: string | null;
+}
+
+export type TipoInsumo = "material" | "mano_obra" | "subcontrato" | "transporte";
+
+export const TIPOS_INSUMO: Record<TipoInsumo, string> = {
+  material: "Material",
+  mano_obra: "Mano de obra",
+  subcontrato: "Contratista",
+  transporte: "Transporte",
+};
+
+export interface Insumo {
+  id: number;
+  nombre: string;
+  unidad: string;
+  precio: number;
+  tipo: TipoInsumo;
+  proveedor: string;
+  actualizado_en: string;
 }
 
 export interface Dia {

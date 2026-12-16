@@ -127,6 +127,6 @@ def obra_propia(sesion: Session, usuario: Usuario, obra_id: int) -> Obra:
 def partida_visible(sesion: Session, usuario: Usuario, partida_id: int) -> Partida:
     partida = sesion.get(Partida, partida_id)
     if partida is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Partida no encontrada")
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Trabajo no encontrado")
     obra_visible(sesion, usuario, partida.obra_id)
     return partida

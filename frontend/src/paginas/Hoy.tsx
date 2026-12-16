@@ -93,29 +93,48 @@ function EstadoDia({ cerrado }: { cerrado: boolean }) {
 }
 
 function ListaGastosDia({ dia }: { dia: Dia }) {
+  const { usuario } = useSesion();
+  const puedeCorregir = (usuarioId: number) => !dia.cerrado && (usuario?.rol === "dueno" || usuario?.id === usuarioId);
   return (
-    <ul className="divide-y divide-stone-100">
-      {dia.gastos.map((g) => (
-        <li key={g.id} className="flex items-center justify-between gap-3 py-2.5">
-          <div className="min-w-0">
-            <div className="truncate font-medium text-stone-900">{g.descripcion || TIPOS_GASTO[g.tipo]}</div>
-            <div className="text-sm text-stone-600">
-              {TIPOS_GASTO[g.tipo]} · {g.partida_nombre}
-              {!g.con_factura && " · sin factura"}
-              {g.foto && (
-                <>
-                  {" · "}
-                  <a href={`/api/fotos/${g.foto}`} target="_blank" rel="noreferrer" className="font-medium text-stone-900 underline">
-                    foto
-                  </a>
-                </>
+    <>
+      <ul className="divide-y divide-stone-100">
+        {dia.gastos.map((g) => {
+          const contenido = (
+            <>
+              <div className="min-w-0">
+                <div className="truncate font-medium text-stone-900">{g.descripcion || g.insumo_nombre || TIPOS_GASTO[g.tipo]}</div>
+                <div className="text-sm text-stone-600">
+                  {TIPOS_GASTO[g.tipo]} · {g.partida_nombre}
+                  {!g.con_factura && " · sin factura"}
+                  {g.foto && " · con foto"}
+                  {g.editado_en && " · corregido"}
+                </div>
+              </div>
+              <div className="flex shrink-0 items-center gap-1 font-semibold tabular-nums text-stone-900">
+                {bs(g.monto)}
+                {puedeCorregir(g.usuario_id) && <IconoAdelante tamano={16} className="text-stone-400" />}
+              </div>
+            </>
+          );
+          return (
+            <li key={g.id}>
+              {puedeCorregir(g.usuario_id) ? (
+                <Link
+                  to={`/obras/${dia.obra_id}/gasto/${g.id}`}
+                  className="-mx-2 flex items-center justify-between gap-3 rounded-lg px-2 py-2.5 hover:bg-stone-50"
+                  aria-label={`Corregir gasto ${g.descripcion || TIPOS_GASTO[g.tipo]}`}
+                >
+                  {contenido}
+                </Link>
+              ) : (
+                <div className="flex items-center justify-between gap-3 py-2.5">{contenido}</div>
               )}
-            </div>
-          </div>
-          <div className="shrink-0 font-semibold tabular-nums text-stone-900">{bs(g.monto)}</div>
-        </li>
-      ))}
-    </ul>
+            </li>
+          );
+        })}
+      </ul>
+      {!dia.cerrado && <p className="pt-2 text-xs text-stone-600">¿Te equivocaste? Toca el gasto para corregirlo.</p>}
+    </>
   );
 }
 

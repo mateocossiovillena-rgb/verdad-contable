@@ -54,7 +54,7 @@ class Holgura:
 class DependenciaCircular(ValueError):
     def __init__(self, ciclo: list[int]):
         self.ciclo = ciclo
-        super().__init__("Dependencia circular entre actividades")
+        super().__init__("Los trabajos se esperan en círculo: uno no puede esperar a otro que lo espera a él")
 
 
 # Días calendario por unidad de duración que elige el usuario.

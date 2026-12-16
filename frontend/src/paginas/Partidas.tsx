@@ -35,7 +35,7 @@ export function Partidas() {
   const moneda = d?.obra.moneda ?? "Bs";
 
   return (
-    <Marco titulo={`Partidas · ${d?.obra.nombre ?? ""}`} volver={`/obras/${obraId}`} ancho>
+    <Marco titulo={`Trabajos · ${d?.obra.nombre ?? ""}`} volver={`/obras/${obraId}`} ancho>
       {datos.isLoading && <Cargando />}
       <MensajeError error={datos.error} reintentar={() => datos.refetch()} />
       {d && (
@@ -43,7 +43,7 @@ export function Partidas() {
           <div className="space-y-4 lg:col-span-2">
             {d.partidas.length === 0 ? (
               <Tarjeta>
-                <EstadoVacio icono={<IconoLadrillos tamano={28} />} texto="Todavía no hay partidas. Agrega la primera abajo." />
+                <EstadoVacio icono={<IconoLadrillos tamano={28} />} texto="Todavía no hay trabajos. Agrega el primero abajo." />
               </Tarjeta>
             ) : (
               <Tarjeta className="p-0">
@@ -95,9 +95,9 @@ export function Partidas() {
 
           <div className="space-y-4">
             <Tarjeta className="space-y-3">
-              <h2 className="font-semibold text-stone-900">Hitos</h2>
+              <h2 className="font-semibold text-stone-900">Fechas clave</h2>
               {d.hitos.length === 0 ? (
-                <p className="text-sm text-stone-600">Sin hitos todavía.</p>
+                <p className="text-sm text-stone-600">Sin fechas clave todavía.</p>
               ) : (
                 <ul className="divide-y divide-stone-100">
                   {d.hitos.map((h) => (
@@ -152,7 +152,7 @@ function NuevaPartida({ obraId }: { obraId: string }) {
       }),
     onSuccess: () => {
       cliente.invalidateQueries();
-      avisar(`Partida «${datos.nombre}» agregada`);
+      avisar(`Trabajo «${datos.nombre}» agregado`);
       setDatos({ codigo: "", nombre: "", fase: "", presupuesto: "", fecha_inicio: "", fecha_fin: "" });
       setAbierto(false);
     },
@@ -177,7 +177,7 @@ function NuevaPartida({ obraId }: { obraId: string }) {
   return (
     <Tarjeta>
       <form onSubmit={enviar} className="space-y-3">
-        <h2 className="font-semibold text-stone-900">Nueva partida</h2>
+        <h2 className="font-semibold text-stone-900">Nuevo trabajo</h2>
         <div className="grid grid-cols-3 gap-3">
           <Campo etiqueta="Código">
             <Entrada value={datos.codigo} onChange={cambiar("codigo")} placeholder="02.01" />
@@ -189,7 +189,7 @@ function NuevaPartida({ obraId }: { obraId: string }) {
           </div>
         </div>
         <div className="grid grid-cols-2 gap-3">
-          <Campo etiqueta="Fase">
+          <Campo etiqueta="Etapa">
             <Entrada value={datos.fase} onChange={cambiar("fase")} placeholder="Obra gruesa" />
           </Campo>
           <Campo etiqueta="Presupuesto">
@@ -205,7 +205,7 @@ function NuevaPartida({ obraId }: { obraId: string }) {
         <MensajeError error={crear.error} />
         <div className="flex gap-2">
           <Boton type="submit" disabled={crear.isPending}>
-            {crear.isPending ? "Guardando…" : "Agregar partida"}
+            {crear.isPending ? "Guardando…" : "Agregar trabajo"}
           </Boton>
           <Boton type="button" variante="secundario" onClick={() => setAbierto(false)}>
             Cancelar
@@ -224,7 +224,7 @@ function NuevoHito({ obraId }: { obraId: string }) {
     mutationFn: () => api(`/api/obras/${obraId}/hitos`, "POST", { nombre, fecha_prevista: prevista }),
     onSuccess: () => {
       cliente.invalidateQueries();
-      avisar(`Hito «${nombre}» agregado`);
+      avisar(`Fecha clave «${nombre}» agregada`);
       setNombre("");
       setPrevista("");
     },
@@ -237,7 +237,7 @@ function NuevoHito({ obraId }: { obraId: string }) {
 
   return (
     <form onSubmit={enviar} className="space-y-2 border-t border-stone-100 pt-3">
-      <Entrada value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Nuevo hito (ej. Losa vaciada)" required aria-label="Nombre del hito" />
+      <Entrada value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Nueva fecha clave (ej. Losa vaciada)" required aria-label="Nombre de la fecha clave" />
       <div className="flex gap-2">
         <Entrada type="date" value={prevista} onChange={(e) => setPrevista(e.target.value)} required aria-label="Fecha prevista" />
         <Boton type="submit" variante="secundario" disabled={crear.isPending} className="shrink-0">

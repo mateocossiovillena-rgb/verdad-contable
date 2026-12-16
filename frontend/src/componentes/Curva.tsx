@@ -75,7 +75,7 @@ export function Curva({ puntos, hitos, corte }: { puntos: PuntoCurva[]; hitos: H
         </span>
         <span>
           <span className="mr-1 inline-block w-4 border-t-[3px] border-emerald-600 align-middle" />
-          Avanzado (valor ganado)
+          Lo que vale lo hecho
         </span>
         <span>
           <span className="mr-1 inline-block w-4 border-t-[3px] border-marca-600 align-middle" />
@@ -84,7 +84,7 @@ export function Curva({ puntos, hitos, corte }: { puntos: PuntoCurva[]; hitos: H
         {hitos.length > 0 && (
           <span>
             <span className="mr-1 inline-block w-4 border-t-2 border-dotted border-sky-400 align-middle" />
-            Hitos
+            Fechas clave
           </span>
         )}
       </div>

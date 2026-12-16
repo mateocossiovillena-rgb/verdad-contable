@@ -18,6 +18,8 @@ DineroOpcional = Annotated[
 ]
 MontoEntrada = Annotated[Decimal, Field(ge=0, max_digits=14, decimal_places=2)]
 TipoGasto = Literal["material", "mano_obra", "subcontrato", "caja_chica", "transporte"]
+TipoInsumo = Literal["material", "mano_obra", "subcontrato", "transporte"]
+Cantidad = Annotated[Decimal, Field(gt=0, max_digits=14, decimal_places=3)]
 Moneda = Literal["Bs", "USD"]
 
 
@@ -195,19 +197,37 @@ class AvanceSalida(Modelo):
 
 class GastoEntrada(BaseModel):
     fecha: date | None = None
-    monto: MontoEntrada
+    # Si viene cantidad × precio (gasto desde un insumo), el monto se calcula con ellos.
+    monto: MontoEntrada | None = None
     tipo: TipoGasto
     partida_id: int | None = None
     descripcion: str = Field(default="", max_length=2000)
     con_factura: bool = False
     foto_base64: str | None = None
     id_cliente: str | None = Field(default=None, max_length=64)
+    insumo_id: int | None = None
+    cantidad: Cantidad | None = None
+    precio_unitario: MontoEntrada | None = None
+    # Guardar el precio pagado como nuevo precio del insumo en la lista.
+    actualizar_precio: bool = False
 
     @model_validator(mode="after")
-    def _positivo(self):
-        if self.monto <= 0:
+    def _monto(self):
+        if self.cantidad is not None and self.precio_unitario is not None:
+            self.monto = (self.cantidad * self.precio_unitario).quantize(Decimal("0.01"))
+        elif self.cantidad is not None or self.precio_unitario is not None:
+            raise ValueError("Escribe la cantidad y el precio")
+        if self.monto is None or self.monto <= 0:
             raise ValueError("El monto debe ser mayor a cero")
+        if self.actualizar_precio and self.insumo_id is None:
+            raise ValueError("Elige el insumo cuyo precio quieres actualizar")
         return self
+
+
+class GastoEdicion(GastoEntrada):
+    """Corrección de un gasto: se manda completo (la foto solo si se cambia)."""
+
+    quitar_foto: bool = False
 
 
 class GastoSalida(Modelo):
@@ -226,10 +246,48 @@ class GastoSalida(Modelo):
     creado_en: datetime
     anulado: bool
     motivo_anulacion: str
+    insumo_id: int | None = None
+    insumo_nombre: str = ""
+    insumo_unidad: str = ""
+    cantidad: DineroOpcional = None
+    precio_unitario: DineroOpcional = None
+    editado_en: datetime | None = None
 
 
 class Anulacion(BaseModel):
     motivo: str = Field(min_length=3, max_length=500)
+
+
+# --- Insumos ---
+
+
+class InsumoEntrada(BaseModel):
+    nombre: str = Field(min_length=1, max_length=160)
+    unidad: str = Field(default="", max_length=20)
+    precio: MontoEntrada
+    tipo: TipoInsumo = "material"
+    proveedor: str = Field(default="", max_length=160)
+
+
+class InsumoSalida(Modelo):
+    id: int
+    nombre: str
+    unidad: str
+    precio: Dinero
+    tipo: str
+    proveedor: str
+    actualizado_en: datetime
+
+
+class InsumosVarios(BaseModel):
+    """Varios insumos de una vez (ej. pegados desde Excel). Si el nombre ya existe, se actualiza."""
+
+    insumos: list[InsumoEntrada] = Field(min_length=1, max_length=2000)
+
+
+class ResultadoInsumosVarios(BaseModel):
+    nuevos: int
+    actualizados: int
 
 
 # --- Día y cierres ---

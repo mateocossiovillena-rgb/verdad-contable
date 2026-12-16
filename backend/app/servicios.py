@@ -25,6 +25,7 @@ from app.modelos import (
     Fase,
     Gasto,
     Hito,
+    Insumo,
     Obra,
     Partida,
     RecursoActividad,
@@ -175,11 +176,16 @@ def gastos_con_nombres(sesion: Session, gastos: list[Gasto]) -> list[dict]:
         if ids_usuario
         else {}
     )
+    ids_insumo = {g.insumo_id for g in gastos if g.insumo_id}
+    insumos = {i.id: i for i in sesion.scalars(select(Insumo).where(Insumo.id.in_(ids_insumo)))} if ids_insumo else {}
     salida = []
     for g in gastos:
         fila = {c.key: getattr(g, c.key) for c in Gasto.__table__.columns}
         fila["partida_nombre"] = nombres_partida.get(g.partida_id, "")
         fila["usuario_nombre"] = nombres_usuario.get(g.usuario_id, "")
+        insumo = insumos.get(g.insumo_id)
+        fila["insumo_nombre"] = insumo.nombre if insumo else ""
+        fila["insumo_unidad"] = insumo.unidad if insumo else ""
         salida.append(fila)
     return salida
 

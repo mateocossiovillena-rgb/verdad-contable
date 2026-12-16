@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
-import { useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { api, descargar } from "../api";
 import { dinero, fecha } from "../formato";
 import { TIPOS_GASTO, type Gasto, type TipoGasto } from "../tipos";
@@ -144,9 +144,14 @@ export function Gastos() {
                     </div>
                     <div className="shrink-0 text-right">
                       <div className="font-semibold tabular-nums text-stone-900">{dinero(g.monto, moneda)}</div>
-                      <button className="mt-1 min-h-8 text-sm font-medium text-stone-600 underline" onClick={() => setAnulando(g.id)}>
-                        Anular
-                      </button>
+                      <div className="mt-1 flex justify-end gap-3">
+                        <Link to={`/obras/${obraId}/gasto/${g.id}`} className="min-h-8 text-sm font-medium text-stone-600 underline">
+                          Corregir
+                        </Link>
+                        <button className="min-h-8 text-sm font-medium text-stone-600 underline" onClick={() => setAnulando(g.id)}>
+                          Anular
+                        </button>
+                      </div>
                     </div>
                   </div>
                   {anulando === g.id && <FormAnular gasto={g} cerrar={() => setAnulando(null)} />}
@@ -163,7 +168,7 @@ export function Gastos() {
                   <th className="px-4 py-2.5">Fecha</th>
                   <th className="px-3 py-2.5">Descripción</th>
                   <th className="px-3 py-2.5">Tipo</th>
-                  <th className="px-3 py-2.5">Partida</th>
+                  <th className="px-3 py-2.5">Trabajo</th>
                   <th className="px-3 py-2.5">Factura</th>
                   <th className="px-3 py-2.5 text-right">Monto</th>
                   <th className="px-4 py-2.5" />
@@ -231,9 +236,14 @@ function FilaGasto({
         <td className="px-3 py-2.5">{g.con_factura ? "Sí" : <Pildora tono="neutro">No</Pildora>}</td>
         <td className="whitespace-nowrap px-3 py-2.5 text-right font-medium tabular-nums text-stone-900">{dinero(g.monto, moneda)}</td>
         <td className="px-4 py-2.5 text-right">
-          <button className="font-medium text-stone-600 underline hover:text-stone-900" onClick={() => alternar(abierto ? null : g.id)}>
-            Anular
-          </button>
+          <span className="inline-flex gap-3">
+            <Link to={`/obras/${g.obra_id}/gasto/${g.id}`} className="font-medium text-stone-600 underline hover:text-stone-900">
+              Corregir
+            </Link>
+            <button className="font-medium text-stone-600 underline hover:text-stone-900" onClick={() => alternar(abierto ? null : g.id)}>
+              Anular
+            </button>
+          </span>
         </td>
       </tr>
       {abierto && (

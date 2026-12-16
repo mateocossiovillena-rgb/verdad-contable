@@ -60,7 +60,7 @@ export async function registrar(
     await api(ruta, "POST", conId);
     return "enviado";
   } catch (e) {
-    if (!(e instanceof SinConexion)) throw e;
+    if (!reintentable(e)) throw e;
     const pendiente: Pendiente = {
       id: conId.id_cliente as string,
       ruta,
@@ -71,6 +71,11 @@ export async function registrar(
     guardar([...leerPendientes(), pendiente]);
     return "en_cola";
   }
+}
+
+/** Sin señal o el servidor caído/despertando (5xx): el registro no se pierde, se guarda y se reintenta. */
+function reintentable(e: unknown): boolean {
+  return e instanceof SinConexion || (e instanceof ErrorApi && e.estado >= 500);
 }
 
 let enviando = false;
@@ -88,7 +93,7 @@ export async function enviarPendientes(): Promise<number> {
         guardar(leerPendientes().filter((x) => x.id !== p.id));
         enviados++;
       } catch (e) {
-        if (e instanceof SinConexion) break;
+        if (reintentable(e)) break;
         // El servidor lo rechazó (ej. día cerrado): se marca para que el usuario decida.
         const mensaje = e instanceof ErrorApi ? e.message : "No se pudo enviar";
         guardar(leerPendientes().map((x) => (x.id === p.id ? { ...x, error: mensaje } : x)));

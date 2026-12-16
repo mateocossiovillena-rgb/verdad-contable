@@ -141,7 +141,7 @@ def ver_cronograma(obra_id: int, usuario: Usuario = Depends(usuario_actual), ses
 def _fase_propia(sesion: Session, dueno: Usuario, fase_id: int) -> tuple[Fase, Obra]:
     fase = sesion.get(Fase, fase_id)
     if fase is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Fase no encontrada")
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Etapa no encontrada")
     return fase, obra_propia(sesion, dueno, fase.obra_id)
 
 
@@ -194,11 +194,11 @@ def _validar_predecesoras(sesion: Session, obra: Obra, actividad_id: int | None,
     if len(set(predecesoras)) != len(predecesoras):
         raise HTTPException(422, "Hay predecesoras repetidas")
     if actividad_id is not None and actividad_id in predecesoras:
-        raise HTTPException(422, "Una actividad no puede ser predecesora de sí misma")
+        raise HTTPException(422, "Un trabajo no puede esperar a sí mismo")
     actividades = servicios.actividades_de_obra(sesion, obra.id)
     nombres = {a.id: a.nombre for a in actividades}
     if any(p not in nombres for p in predecesoras):
-        raise HTTPException(422, "Las predecesoras deben ser actividades de esta misma obra")
+        raise HTTPException(422, "Solo puede esperar a trabajos de esta misma obra")
     if actividad_id is None:
         return  # una actividad nueva no tiene sucesoras: no puede cerrar un ciclo
     enlaces = {

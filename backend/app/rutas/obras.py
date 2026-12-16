@@ -206,13 +206,13 @@ def crear_partida(
     return partida
 
 
-MENSAJE_DESDE_CRONOGRAMA = "Esta partida sale de una actividad del cronograma: cámbiala o bórrala desde el cronograma"
+MENSAJE_DESDE_CRONOGRAMA = "Este trabajo sale del cronograma: cámbialo o bórralo desde el cronograma"
 
 
 def _partida_propia(sesion: Session, dueno: Usuario, partida_id: int) -> Partida:
     partida = sesion.get(Partida, partida_id)
     if partida is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Partida no encontrada")
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Trabajo no encontrado")
     obra_propia(sesion, dueno, partida.obra_id)
     return partida
 
@@ -241,14 +241,14 @@ def editar_partida(
 def borrar_partida(partida_id: int, dueno: Usuario = Depends(solo_dueno), sesion: Session = Depends(obtener_sesion)):
     partida = _partida_propia(sesion, dueno, partida_id)
     if partida.es_generales:
-        raise HTTPException(status.HTTP_409_CONFLICT, "La partida de gastos generales no se puede borrar")
+        raise HTTPException(status.HTTP_409_CONFLICT, "Los gastos generales no se pueden borrar")
     if partida.desde_cronograma:
         raise HTTPException(status.HTTP_409_CONFLICT, MENSAJE_DESDE_CRONOGRAMA)
     tiene_registros = sesion.scalar(select(exists().where(Gasto.partida_id == partida.id))) or sesion.scalar(
         select(exists().where(Avance.partida_id == partida.id))
     )
     if tiene_registros:
-        raise HTTPException(status.HTTP_409_CONFLICT, "La partida ya tiene gastos o avances; no se puede borrar")
+        raise HTTPException(status.HTTP_409_CONFLICT, "Este trabajo ya tiene gastos o avances; no se puede borrar")
     sesion.delete(partida)
     sesion.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
@@ -277,7 +277,7 @@ def crear_hito(
 def _hito_propio(sesion: Session, dueno: Usuario, hito_id: int) -> Hito:
     hito = sesion.get(Hito, hito_id)
     if hito is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Hito no encontrado")
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Fecha clave no encontrada")
     obra_propia(sesion, dueno, hito.obra_id)
     return hito
 

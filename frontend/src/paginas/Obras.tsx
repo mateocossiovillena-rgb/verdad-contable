@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, Navigate } from "react-router-dom";
 import { api } from "../api";
-import { bs, dinero, fecha, indice, pct } from "../formato";
+import { bs, dinero, fecha, pct } from "../formato";
 import { useSesion } from "../sesion";
 import type { ObraResumen } from "../tipos";
 import { Marco } from "../componentes/Marco";
@@ -107,8 +107,8 @@ function TarjetaObraDueno({ obra }: { obra: ObraResumen }) {
         </div>
 
         <div className="flex items-center gap-4 border-t border-stone-100 pt-3 text-sm tabular-nums text-stone-600">
-          <span title="Índice de cronograma: menos de 1 = atrasado">SPI {indice(obra.spi)}</span>
-          <span title="Índice de costo: menos de 1 = gastando más de lo que avanza">CPI {indice(obra.cpi)}</span>
+          <span title="Menos de 100 % = vas atrasado">Ritmo {pct(obra.spi)}</span>
+          <span title="Menos de 100 % = se va plata de más">Rendimiento {pct(obra.cpi)}</span>
           {obra.alertas > 0 && (
             <span className="inline-flex items-center gap-1 font-medium text-red-700">
               <IconoCampana tamano={16} />
