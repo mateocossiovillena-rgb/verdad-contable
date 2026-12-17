@@ -26,6 +26,21 @@ services:
         value: produccion
       - key: CARPETA_FOTOS
         value: /data/fotos
+      # Reportes diarios del personal (pestaña Personal). Todo apagado hasta configurarlo a propósito:
+      # REPORTES_ACTIVO prende el envío de las 4 PM; DRY_RUN=false hace que salga de verdad por WhatsApp;
+      # ANALISIS_ACTIVO prende el análisis con Claude. Los secretos se cargan a mano en Render (sync: false).
+      - key: REPORTES_ACTIVO
+        value: "false"
+      - key: DRY_RUN
+        value: "true"
+      - key: ANALISIS_ACTIVO
+        value: "false"
+      - key: BIRD_API_KEY
+        sync: false
+      - key: BIRD_WEBHOOK_SECRET
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
 
 databases:
   - name: verdad-contable-db

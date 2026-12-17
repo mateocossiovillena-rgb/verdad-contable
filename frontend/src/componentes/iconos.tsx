@@ -172,3 +172,12 @@ export const IconoLista = (p: Props) => (
     <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" />
   </Icono>
 );
+
+export const IconoPersonal = (p: Props) => (
+  <Icono {...p}>
+    <circle cx="9" cy="8" r="3.5" />
+    <path d="M2.5 20a6.5 6.5 0 0 1 13 0" />
+    <path d="M16 4.6a3.5 3.5 0 0 1 0 6.8" />
+    <path d="M18.5 14.2A6.5 6.5 0 0 1 21.5 20" />
+  </Icono>
+);

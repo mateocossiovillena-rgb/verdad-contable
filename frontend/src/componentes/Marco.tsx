@@ -9,7 +9,8 @@ import {
   reintentarPendiente,
   type Pendiente,
 } from "../cola";
-import { IconoAlerta, IconoAtras, IconoCuenta, IconoObras, IconoSinSenal } from "./iconos";
+import { useSesion } from "../sesion";
+import { IconoAlerta, IconoAtras, IconoCuenta, IconoObras, IconoPersonal, IconoSinSenal } from "./iconos";
 import { Avisos } from "./ui";
 
 /** Estructura de cada pantalla: barra superior, contenido y menú inferior. */
@@ -55,6 +56,7 @@ export function Marco({
 }
 
 function MenuInferior() {
+  const { usuario } = useSesion();
   const clase = ({ isActive }: { isActive: boolean }) =>
     `relative flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-xs font-medium transition ${
       isActive ? "text-marca-700" : "text-stone-600 hover:text-stone-900"
@@ -67,6 +69,12 @@ function MenuInferior() {
           <IconoObras tamano={22} />
           Obras
         </NavLink>
+        {usuario?.rol === "dueno" && (
+          <NavLink to="/personal" className={clase}>
+            <IconoPersonal tamano={22} />
+            Personal
+          </NavLink>
+        )}
         <NavLink to="/cuenta" className={clase}>
           <IconoCuenta tamano={22} />
           Cuenta

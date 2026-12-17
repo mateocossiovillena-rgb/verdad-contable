@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, Numeric, String, Text
+from sqlalchemy import JSON, Boolean, Date, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -41,6 +41,8 @@ class Usuario(Base):
     dueno_id: Mapped[int | None] = mapped_column(ForeignKey("usuario.id"))
     activo: Mapped[bool] = mapped_column(Boolean, default=True)
     creado_en: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
+    # Pautas del dueño para los reportes diarios de su personal (las lee el análisis).
+    pautas_reportes: Mapped[str] = mapped_column(Text, default="", server_default="")
 
 
 class Obra(Base):
@@ -217,3 +219,76 @@ class RecursoActividad(Base):
     precio_unitario: Mapped[Decimal] = mapped_column(DINERO)
     por_dia: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     orden: Mapped[int] = mapped_column(Integer, default=0)
+
+
+# --- Reportes diarios del personal ---
+
+
+class Empleado(Base):
+    """Persona del equipo que manda su reporte diario por WhatsApp (o lo carga el dueño a mano)."""
+
+    __tablename__ = "empleado"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    dueno_id: Mapped[int] = mapped_column(ForeignKey("usuario.id", ondelete="CASCADE"), index=True)
+    nombre: Mapped[str] = mapped_column(String(120))
+    # E.164 (+591...). Único en toda la app: es como se reconoce a quien responde por WhatsApp.
+    telefono: Mapped[str] = mapped_column(String(20), unique=True)
+    rol: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    activo: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
+    creado_en: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
+
+
+class PedidoReporte(Base):
+    """Pedido de reporte mandado por WhatsApp a un empleado para una fecha."""
+
+    __tablename__ = "pedido_reporte"
+    __table_args__ = (UniqueConstraint("empleado_id", "fecha"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    empleado_id: Mapped[int] = mapped_column(ForeignKey("empleado.id", ondelete="CASCADE"), index=True)
+    fecha: Mapped[date] = mapped_column(Date)
+    plan_enviado: Mapped[str] = mapped_column(Text, default="")
+    bird_message_id: Mapped[str | None] = mapped_column(String(120), index=True)
+    # accepted, delivered, read, failed, rejected, dry_run, error
+    estado: Mapped[str] = mapped_column(String(20))
+    error: Mapped[str | None] = mapped_column(Text)
+    creado_en: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
+
+
+class RespuestaReporte(Base):
+    """Un mensaje del reporte de un día (por WhatsApp) o el reporte cargado a mano."""
+
+    __tablename__ = "respuesta_reporte"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    empleado_id: Mapped[int] = mapped_column(ForeignKey("empleado.id", ondelete="CASCADE"), index=True)
+    fecha_reporte: Mapped[date] = mapped_column(Date, index=True)
+    origen: Mapped[str] = mapped_column(String(10))  # whatsapp | manual
+    tipo: Mapped[str] = mapped_column(String(30), default="text")
+    texto: Mapped[str] = mapped_column(Text, default="")
+    webhook_id: Mapped[str | None] = mapped_column(String(120), unique=True)
+    recibido_en: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class AnalisisReporte(Base):
+    """Lo que devolvió Claude al comparar el reporte del día con el plan de ayer."""
+
+    __tablename__ = "analisis_reporte"
+    __table_args__ = (UniqueConstraint("empleado_id", "fecha_reporte"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    empleado_id: Mapped[int] = mapped_column(ForeignKey("empleado.id", ondelete="CASCADE"), index=True)
+    fecha_reporte: Mapped[date] = mapped_column(Date)
+    resultado: Mapped[dict] = mapped_column(JSON)
+    creado_en: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
+
+
+class WebhookVisto(Base):
+    """Entregas de Bird ya procesadas: Bird reintenta con el mismo id."""
+
+    __tablename__ = "webhook_visto"
+
+    webhook_id: Mapped[str] = mapped_column(String(120), primary_key=True)
+    tipo: Mapped[str] = mapped_column(String(60), default="")
+    recibido_en: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)

@@ -432,3 +432,132 @@ class Cronograma(BaseModel):
     costo_mano_obra: Dinero = Decimal("0")
     costo_materiales: Dinero = Decimal("0")
     costo_total: Dinero = Decimal("0")
+
+
+# --- Reportes diarios del personal ---
+
+
+class EmpleadoEntrada(BaseModel):
+    nombre: str = Field(min_length=1, max_length=120)
+    telefono: str = Field(min_length=8, max_length=25, description="Con código de país, ej. +591 70000000")
+    rol: str = Field(default="", max_length=200)
+    activo: bool = True
+
+    @model_validator(mode="after")
+    def _normalizar(self) -> EmpleadoEntrada:
+        self.nombre = self.nombre.strip()
+        if not self.nombre:
+            raise ValueError("Falta el nombre")
+        digitos = "".join(c for c in self.telefono if c.isdigit())
+        if len(digitos) < 8 or len(digitos) > 15:
+            raise ValueError("El teléfono debe tener entre 8 y 15 dígitos")
+        if not self.telefono.strip().startswith("+") and len(digitos) == 8:
+            digitos = "591" + digitos  # celular boliviano sin código de país
+        self.telefono = "+" + digitos
+        self.rol = self.rol.strip()
+        return self
+
+
+class EmpleadoSalida(Modelo):
+    id: int
+    nombre: str
+    telefono: str
+    rol: str
+    activo: bool
+
+
+class ReporteManualEntrada(BaseModel):
+    fecha: date
+    texto: str = Field(min_length=1, max_length=8000)
+
+
+class PautasReportes(BaseModel):
+    texto: str = Field(default="", max_length=20000)
+
+
+class PasoPlan(BaseModel):
+    paso: str
+    cumplido: Literal["si", "parcial", "no", "sin_info"]
+    motivo: str = ""
+
+
+class ProblemaReporte(BaseModel):
+    descripcion: str
+    cliente_informado: Literal["si", "no", "sin_info"]
+
+
+class AnalisisSalida(BaseModel):
+    resumen: str = ""
+    pasos_planificados: list[PasoPlan] = []
+    plan_manana: list[str] = []
+    problemas: list[ProblemaReporte] = []
+    avance_obra_porcentaje: float | None = None
+    cumple_pautas: bool | None = None
+    intervencion: str = ""
+
+
+class MensajeReporte(BaseModel):
+    origen: str
+    tipo: str
+    texto: str
+    recibido_en: datetime
+
+
+class DiaReporte(BaseModel):
+    fecha: date
+    pedido_estado: str | None
+    plan_de_hoy: str | None
+    mensajes: list[MensajeReporte]
+    respondio: bool
+    analisis: AnalisisSalida | None
+    cumplimiento_pct: int | None
+    pasos: int
+    puntos: float
+    problemas_sin_avisar: int | None
+
+
+class DiaCorto(BaseModel):
+    fecha: date
+    respondio: bool
+    cumplimiento_pct: int | None
+
+
+class SemanaEmpleado(BaseModel):
+    empleado: EmpleadoSalida
+    cumplimiento_pct: int | None
+    pasos: int
+    puntos: float
+    problemas_sin_avisar: int
+    dias_reportados: int
+    dias_habiles: int
+    dias: list[DiaCorto]
+
+
+class SemanaPersonal(BaseModel):
+    desde: date
+    hasta: date
+    cumplimiento_equipo: int | None
+    empleados: list[SemanaEmpleado]
+
+
+class DiaEmpleado(BaseModel):
+    empleado: EmpleadoSalida
+    dia: DiaReporte
+
+
+class DiaPersonal(BaseModel):
+    fecha: date
+    analisis_activo: bool
+    empleados: list[DiaEmpleado]
+
+
+class DetalleEmpleado(BaseModel):
+    semana: SemanaEmpleado
+    dias: list[DiaReporte]
+    analisis_activo: bool
+
+
+class ResultadoAccion(BaseModel):
+    empleado: str
+    estado: str
+    error: str | None = None
