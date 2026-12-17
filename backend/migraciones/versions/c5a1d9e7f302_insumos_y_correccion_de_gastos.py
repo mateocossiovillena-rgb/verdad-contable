@@ -1,7 +1,7 @@
 """lista de insumos con precios y corrección de gastos
 
 Revision ID: c5a1d9e7f302
-Revises: d7f2b9c40e15
+Revises: e4a8c1f3b927
 Create Date: 2026-12-16 17:00:00.000000
 
 """
@@ -13,7 +13,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "c5a1d9e7f302"
-down_revision: str | Sequence[str] | None = "d7f2b9c40e15"
+down_revision: str | Sequence[str] | None = "e4a8c1f3b927"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

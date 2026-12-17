@@ -45,3 +45,30 @@ TAMANO_MAX_FOTO = 3 * 1024 * 1024  # bytes, ya comprimida en el celular
 
 
 CARPETA_FRONTEND = Path(os.environ.get("CARPETA_FRONTEND", RAIZ_BACKEND.parent / "frontend" / "dist"))
+
+# --- Reportes diarios del personal por WhatsApp (Bird) y análisis con Claude ---
+
+
+def _si(nombre: str, defecto: bool = False) -> bool:
+    valor = os.environ.get(nombre)
+    if valor is None:
+        return defecto
+    return valor.strip().lower() in ("1", "true", "si", "sí", "yes")
+
+
+BIRD_API_KEY = os.environ.get("BIRD_API_KEY", "")
+BIRD_WEBHOOK_SECRET = os.environ.get("BIRD_WEBHOOK_SECRET", "")
+BIRD_FROM = os.environ.get("BIRD_FROM", "+59162110808")
+PLANTILLA_SLUG = os.environ.get("PLANTILLA_SLUG", "reporte_diario_tarde")
+PLANTILLA_IDIOMA = os.environ.get("PLANTILLA_IDIOMA", "es")
+MODO_ENVIO = os.environ.get("MODO_ENVIO", "plantilla").strip().lower()  # plantilla | texto
+ZONA_HORARIA = os.environ.get("ZONA_HORARIA", "America/La_Paz")
+HORA_ENVIO = os.environ.get("HORA_ENVIO", "16:00")
+HORA_LIMITE = os.environ.get("HORA_LIMITE", "17:00")
+DIAS_ENVIO = os.environ.get("DIAS_ENVIO", "mon-sat")
+# DRY_RUN: no manda nada a WhatsApp, solo lo anota. Se apaga a propósito cuando todo está listo.
+DRY_RUN = _si("DRY_RUN", True)
+# Programador de las 4 PM y del análisis: solo en el servidor publicado y con todo configurado.
+REPORTES_ACTIVO = _si("REPORTES_ACTIVO", False)
+ANALISIS_ACTIVO = _si("ANALISIS_ACTIVO", False)
+CLAUDE_MODELO = os.environ.get("CLAUDE_MODELO", "claude-opus-5-5")

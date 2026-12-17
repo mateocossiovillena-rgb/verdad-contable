@@ -243,3 +243,74 @@ export interface Cronograma {
   costo_materiales: number;
   costo_total: number;
 }
+
+// --- Reportes diarios del personal ---
+
+export interface Empleado {
+  id: number;
+  nombre: string;
+  telefono: string;
+  rol: string;
+  activo: boolean;
+}
+
+export type Cumplido = "si" | "parcial" | "no" | "sin_info";
+
+export interface AnalisisReporte {
+  resumen: string;
+  pasos_planificados: { paso: string; cumplido: Cumplido; motivo: string }[];
+  plan_manana: string[];
+  problemas: { descripcion: string; cliente_informado: "si" | "no" | "sin_info" }[];
+  avance_obra_porcentaje: number | null;
+  cumple_pautas: boolean | null;
+  intervencion: string;
+}
+
+export interface DiaReporte {
+  fecha: string;
+  pedido_estado: string | null;
+  plan_de_hoy: string | null;
+  mensajes: { origen: "whatsapp" | "manual"; tipo: string; texto: string; recibido_en: string }[];
+  respondio: boolean;
+  analisis: AnalisisReporte | null;
+  cumplimiento_pct: number | null;
+  pasos: number;
+  puntos: number;
+  problemas_sin_avisar: number | null;
+}
+
+export interface SemanaEmpleado {
+  empleado: Empleado;
+  cumplimiento_pct: number | null;
+  pasos: number;
+  puntos: number;
+  problemas_sin_avisar: number;
+  dias_reportados: number;
+  dias_habiles: number;
+  dias: { fecha: string; respondio: boolean; cumplimiento_pct: number | null }[];
+}
+
+export interface SemanaPersonal {
+  desde: string;
+  hasta: string;
+  cumplimiento_equipo: number | null;
+  empleados: SemanaEmpleado[];
+}
+
+export interface DiaPersonal {
+  fecha: string;
+  analisis_activo: boolean;
+  empleados: { empleado: Empleado; dia: DiaReporte }[];
+}
+
+export interface DetalleEmpleado {
+  semana: SemanaEmpleado;
+  dias: DiaReporte[];
+  analisis_activo: boolean;
+}
+
+export interface ResultadoAccion {
+  empleado: string;
+  estado: string;
+  error: string | null;
+}

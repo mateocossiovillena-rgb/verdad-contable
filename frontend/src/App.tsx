@@ -15,6 +15,7 @@ import { Gastos } from "./paginas/Gastos";
 import { Cuenta } from "./paginas/Cuenta";
 import { ImportarGastos } from "./paginas/ImportarGastos";
 import { Equipo } from "./paginas/Equipo";
+import { DetallePersonal, Personal } from "./paginas/Personal";
 
 const cliente = new QueryClient({
   defaultOptions: {
@@ -64,6 +65,8 @@ export function App() {
             <Route path="/obras/:obraId/gastos" element={<SoloDueno><Gastos /></SoloDueno>} />
             <Route path="/obras/:obraId/gastos/importar" element={<SoloDueno><ImportarGastos /></SoloDueno>} />
             <Route path="/equipo" element={<SoloDueno><Equipo /></SoloDueno>} />
+            <Route path="/personal" element={<SoloDueno><Personal /></SoloDueno>} />
+            <Route path="/personal/:empleadoId" element={<SoloDueno><DetallePersonal /></SoloDueno>} />
 
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
