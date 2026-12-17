@@ -23,8 +23,8 @@ correr con `ENTORNO=produccion`.
 1. **Obras → Nueva obra**.
 2. **Nombre de la obra**, **Cliente**, **Ubicación**, **Fecha de inicio**, **Moneda** (Bs o USD) y, si lo
    tiene, **Presupuesto total**.
-3. Guardar. Dentro de la obra, en **Cronograma**, cargar fases y actividades (a mano o con **Estimar desde
-   plano**). Cada actividad con fechas y costo alimenta el semáforo de la pestaña **Resumen**.
+3. Guardar. Dentro de la obra, en **Cronograma**, cargar fases y actividades (con su mano de obra y
+   materiales). Cada actividad con fechas y costo alimenta el semáforo de la pestaña **Resumen**.
 
 ## 3. Crear al encargado (maestro de obra) con PIN
 

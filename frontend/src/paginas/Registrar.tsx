@@ -101,6 +101,8 @@ function BarraGuardar({ children }: { children: ReactNode }) {
   return <div className="sticky bottom-[4.5rem] z-10 -mx-4 bg-stone-50/95 px-4 pb-1 pt-3 backdrop-blur">{children}</div>;
 }
 
+const UNIDADES = ["unidad", "bolsa", "m³", "m²", "m", "kg", "barra", "jornal", "día", "viaje", "global"];
+
 const ORDEN_TIPOS: TipoGasto[] = ["material", "mano_obra", "subcontrato", "caja_chica", "transporte"];
 
 export function NuevoGasto() {
@@ -108,7 +110,9 @@ export function NuevoGasto() {
   const navegar = useNavigate();
   const cliente = useQueryClient();
   const partidas = usePartidas(obraId);
-  const [monto, setMonto] = useState("");
+  const [cant, setCant] = useState("1");
+  const [unidad, setUnidad] = useState("");
+  const [precio, setPrecio] = useState("");
   const [tipo, setTipo] = useState<TipoGasto>("material");
   const [partidaId, setPartidaId] = useState<number | null>(() => ultimaPartida(obraId!));
   const [descripcion, setDescripcion] = useState("");
@@ -118,15 +122,21 @@ export function NuevoGasto() {
   const [error, setError] = useState<unknown>(null);
   const [enviando, setEnviando] = useState(false);
 
-  const valor = Number(leerMonto(monto) ?? 0) || 0;
+  const cantidadNum = Number(leerMonto(cant) ?? 0) || 0;
+  const precioNum = Number(leerMonto(precio) ?? 0) || 0;
+  const valor = Math.round(cantidadNum * precioNum * 100) / 100;
   const lista = partidas.data ?? [];
   // Si la partida recordada ya no existe se registra en gastos generales.
   const partidaValida = lista.some((p) => p.id === partidaId) ? partidaId : null;
 
   async function enviar(e: FormEvent) {
     e.preventDefault();
-    if (valor <= 0) {
-      setError(new Error("Escribe el monto del gasto"));
+    if (cantidadNum <= 0) {
+      setError(new Error("Escribe la cantidad"));
+      return;
+    }
+    if (precioNum <= 0) {
+      setError(new Error("Escribe el precio unitario"));
       return;
     }
     setEnviando(true);
@@ -134,14 +144,16 @@ export function NuevoGasto() {
     try {
       const cuerpo = {
         fecha: dia,
-        monto: leerMonto(monto),
+        cantidad: leerMonto(cant),
+        unidad: unidad.trim(),
+        precio_unitario: leerMonto(precio),
         tipo,
         partida_id: partidaValida,
         descripcion,
         con_factura: conFactura,
         foto_base64: foto,
       };
-      const texto = `${TIPOS_GASTO[tipo]} ${bs(valor)}${descripcion ? ` · ${descripcion}` : ""}`;
+      const texto = `${TIPOS_GASTO[tipo]} ${cant} ${unidad} × ${bs(precioNum)} = ${bs(valor)}${descripcion ? ` · ${descripcion}` : ""}`;
       const resultado = await registrar(`/api/obras/${obraId}/gastos`, cuerpo, texto);
       if (partidaValida !== null) recordarPartida(obraId!, partidaValida);
       cliente.invalidateQueries({ queryKey: ["dia", obraId] });
@@ -159,21 +171,52 @@ export function NuevoGasto() {
     <Marco titulo="Nuevo gasto" volver={`/obras/${obraId}/hoy`}>
       <form onSubmit={enviar} className="space-y-4">
         <Tarjeta className="space-y-4">
+          <div className="grid grid-cols-2 gap-3">
+            <Campo etiqueta="Cantidad">
+              <Entrada
+                inputMode="decimal"
+                value={cant}
+                onChange={(e) => setCant(e.target.value)}
+                onFocus={(e) => e.target.select()}
+                className="text-lg tabular-nums"
+                autoFocus
+              />
+            </Campo>
+            <Campo etiqueta="Unidad">
+              <Entrada
+                value={unidad}
+                onChange={(e) => setUnidad(e.target.value)}
+                placeholder="bolsa, m³, jornal…"
+                maxLength={20}
+                list="unidades-gasto"
+              />
+              <datalist id="unidades-gasto">
+                {UNIDADES.map((u) => (
+                  <option key={u} value={u} />
+                ))}
+              </datalist>
+            </Campo>
+          </div>
           <label className="block">
-            <span className="mb-1.5 block text-sm font-medium text-stone-800">Monto</span>
+            <span className="mb-1.5 block text-sm font-medium text-stone-800">Precio unitario</span>
             <div className="flex items-center rounded-xl border border-stone-300 bg-white focus-within:border-marca-500 focus-within:ring-2 focus-within:ring-marca-500/30">
-              <span className="pl-4 text-2xl font-semibold text-stone-500">Bs</span>
+              <span className="pl-4 text-xl font-semibold text-stone-500">Bs</span>
               <input
                 inputMode="decimal"
-                value={monto}
-                onChange={(e) => setMonto(e.target.value)}
+                value={precio}
+                onChange={(e) => setPrecio(e.target.value)}
                 placeholder="0,00"
-                autoFocus
-                className="min-h-16 w-full rounded-xl bg-transparent px-3 text-3xl font-semibold tabular-nums text-stone-900 placeholder:text-stone-300 focus:outline-none"
-                aria-label="Monto en bolivianos"
+                className="min-h-14 w-full rounded-xl bg-transparent px-3 text-2xl font-semibold tabular-nums text-stone-900 placeholder:text-stone-300 focus:outline-none"
+                aria-label="Precio unitario en bolivianos"
               />
             </div>
           </label>
+          <div className="flex items-baseline justify-between rounded-xl bg-stone-100 px-4 py-3">
+            <span className="text-sm font-medium text-stone-700">Total</span>
+            <span className="text-3xl font-semibold tabular-nums text-stone-900" aria-live="polite">
+              {bs(valor)}
+            </span>
+          </div>
 
           <fieldset>
             <legend className="mb-1.5 text-sm font-medium text-stone-800">Tipo de gasto</legend>

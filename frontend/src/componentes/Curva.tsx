@@ -1,12 +1,12 @@
 import { bs, fechaCorta } from "../formato";
-import type { Hito, PuntoCurva } from "../tipos";
+import type { PuntoCurva } from "../tipos";
 
 const ANCHO = 640;
 const ALTO = 260;
 const M = { arriba: 16, derecha: 16, abajo: 32, izquierda: 64 };
 
 /** Curva acumulada: planificado (PV), ganado (EV) y gastado (AC). */
-export function Curva({ puntos, hitos, corte }: { puntos: PuntoCurva[]; hitos: Hito[]; corte: string }) {
+export function Curva({ puntos, corte }: { puntos: PuntoCurva[]; corte: string }) {
   if (puntos.length < 2) return <p className="text-sm text-stone-600">Faltan datos para dibujar la curva: carga presupuesto, fechas y avance.</p>;
 
   const tiempo = (iso: string) => new Date(iso + "T00:00:00").getTime();
@@ -41,21 +41,6 @@ export function Curva({ puntos, hitos, corte }: { puntos: PuntoCurva[]; hitos: H
             {fechaCorta(p.fecha)}
           </text>
         ))}
-        {hitos.map((h) =>
-          tiempo(h.fecha_prevista) >= t0 && tiempo(h.fecha_prevista) <= t1 ? (
-            <g key={h.id}>
-              <line
-                x1={x(h.fecha_prevista)}
-                x2={x(h.fecha_prevista)}
-                y1={M.arriba}
-                y2={ALTO - M.abajo}
-                className="stroke-sky-300"
-                strokeDasharray="2 4"
-              />
-              <title>{h.nombre}</title>
-            </g>
-          ) : null,
-        )}
         <line
           x1={x(corte)}
           x2={x(corte)}
@@ -81,12 +66,6 @@ export function Curva({ puntos, hitos, corte }: { puntos: PuntoCurva[]; hitos: H
           <span className="mr-1 inline-block w-4 border-t-[3px] border-marca-600 align-middle" />
           Gastado
         </span>
-        {hitos.length > 0 && (
-          <span>
-            <span className="mr-1 inline-block w-4 border-t-2 border-dotted border-sky-400 align-middle" />
-            Hitos
-          </span>
-        )}
       </div>
     </div>
   );

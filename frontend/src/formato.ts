@@ -81,3 +81,11 @@ const DIAS_SEMANA = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
 export function diaSemana(iso: string): string {
   return DIAS_SEMANA[new Date(iso.slice(0, 10) + "T12:00:00").getDay()];
 }
+
+const numeroCantidad = new Intl.NumberFormat("es-BO", { maximumFractionDigits: 3 });
+
+/** Cantidad de un gasto: "12,5", "1.200". */
+export function cantidad(valor: number | null | undefined): string {
+  if (valor === null || valor === undefined) return "—";
+  return numeroCantidad.format(valor);
+}

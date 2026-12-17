@@ -67,15 +67,16 @@ cronograma es la misma partida donde el maestro registra gastos y avance: un sol
 
 **Paso 4 — El celular del maestro de obra (1,5 min).** Darle el celular al constructor, con la sesión del
 encargado abierta:
-- *+ Gasto*: "Cemento 10 bolsas", Bs 650, material, partida "Losa 2do piso", foto del comprobante, marcar
-  "sin factura". Menos de 15 segundos.
+- *+ Gasto*: cemento, 10 bolsas × Bs 65 = Bs 650 (el total sale solo), material, partida "Losa 2do piso",
+  foto del comprobante, marcar "sin factura". Menos de 15 segundos.
 - *+ Avance*: losa al 35 %.
-- *Cierre del día*: total de hoy y acumulado.
+- Pantalla *Hoy*: total de hoy y acumulado.
 
 **Paso 5 — Vuelve al dueño (30 s).** Refrescar el detalle de la obra: el gasto de hoy ya está y el avance de
-la losa subió. *Alertas*: "No se cerró el día de ayer" y las partidas en rojo.
+la losa subió, y la curva de avance contra gasto también.
 
 **Paso 6 — Cierre (30 s).** "Esto es lo que ves cada noche, sin pedirle cuentas a nadie." Mostrar
+*Gastos → Subir gastos desde Excel* (si ya llevas tus gastos en Excel, los subes de una vez) y
 *Cuenta → Equipo*: así das de alta a tu encargado con su celular y un PIN, y solo ve sus obras.
 
 ## 4. Preguntas para el constructor (lo más valioso de la demo)
@@ -84,12 +85,10 @@ la losa subió. *Alertas*: "No se cerró el día de ayer" y las partidas en rojo
 2. ¿Tu maestro de obra usaría esto todos los días? ¿Qué lo frenaría?
 3. ¿El presupuesto lo armas por partidas? ¿En Excel, en un programa, en papel?
 4. ¿Cuánto pagarías al mes por esto? ¿Por obra o por empresa?
-5. ¿Tienes un plano en DXF (AutoCAD) de una obra real que nos puedas prestar para probar la estimación?
+5. ¿Llevas hoy tus gastos en Excel? ¿Con qué columnas?
 
 ## 5. Qué no mostrar todavía
 
-- **Estimar desde plano**: decir "próximamente". Aún no se probó con un plano real y los rendimientos del
-  catálogo son ilustrativos.
 - **Costos de mano de obra y materiales del cronograma**: la obra demo no los tiene cargados (verás Bs 0), y
   todavía no se conectan con el gasto real.
 - **Instalar como app**: sin HTTPS (en la red local) el celular no ofrece "instalar". Se usa desde el navegador.

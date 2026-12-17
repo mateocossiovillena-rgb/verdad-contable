@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, PlainSerializer, model_validator
@@ -23,6 +23,11 @@ Moneda = Literal["Bs", "USD"]
 
 class Modelo(BaseModel):
     model_config = ConfigDict(from_attributes=True)
+
+
+def total_gasto(cantidad: Decimal, precio_unitario: Decimal) -> Decimal:
+    """Total de un gasto: cantidad × precio unitario, redondeado al centavo."""
+    return (cantidad * precio_unitario).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
 def _validar_fechas(inicio: date | None, fin: date | None) -> None:
@@ -76,7 +81,7 @@ class EncargadoSalida(UsuarioSalida):
     obra_ids: list[int] = []
 
 
-# --- Obras, partidas, hitos ---
+# --- Obras y partidas ---
 
 
 class ObraEntrada(BaseModel):
@@ -157,20 +162,6 @@ class PartidaSalida(Modelo):
     porcentaje_avance: float = 0
 
 
-class HitoEntrada(BaseModel):
-    nombre: str = Field(min_length=1, max_length=160)
-    fecha_prevista: date
-    fecha_real: date | None = None
-
-
-class HitoSalida(Modelo):
-    id: int
-    obra_id: int
-    nombre: str
-    fecha_prevista: date
-    fecha_real: date | None
-
-
 # --- Avances y gastos ---
 
 
@@ -194,8 +185,13 @@ class AvanceSalida(Modelo):
 
 
 class GastoEntrada(BaseModel):
+    """Se manda cantidad × precio unitario; `monto` suelto queda solo para registros viejos de la cola."""
+
     fecha: date | None = None
-    monto: MontoEntrada
+    cantidad: Decimal | None = Field(default=None, gt=0, max_digits=14, decimal_places=3)
+    unidad: str = Field(default="", max_length=20)
+    precio_unitario: MontoEntrada | None = None
+    monto: MontoEntrada | None = None
     tipo: TipoGasto
     partida_id: int | None = None
     descripcion: str = Field(default="", max_length=2000)
@@ -204,9 +200,13 @@ class GastoEntrada(BaseModel):
     id_cliente: str | None = Field(default=None, max_length=64)
 
     @model_validator(mode="after")
-    def _positivo(self):
-        if self.monto <= 0:
-            raise ValueError("El monto debe ser mayor a cero")
+    def _total(self):
+        if self.cantidad is not None or self.precio_unitario is not None:
+            if self.cantidad is None or self.precio_unitario is None:
+                raise ValueError("Falta la cantidad o el precio unitario")
+            self.monto = total_gasto(self.cantidad, self.precio_unitario)
+        if self.monto is None or self.monto <= 0:
+            raise ValueError("El total debe ser mayor a cero")
         return self
 
 
@@ -217,6 +217,9 @@ class GastoSalida(Modelo):
     partida_nombre: str = ""
     fecha: date
     monto: Dinero
+    cantidad: float | None = None
+    unidad: str = ""
+    precio_unitario: DineroOpcional = None
     tipo: str
     descripcion: str
     con_factura: bool
@@ -228,11 +231,41 @@ class GastoSalida(Modelo):
     motivo_anulacion: str
 
 
+class ImportarGastosEntrada(BaseModel):
+    archivo_base64: str = Field(max_length=7_000_000)
+    # False: solo vista previa. True: guarda los gastos (si ninguna fila tiene errores).
+    confirmar: bool = False
+
+
+class FilaImportada(BaseModel):
+    fila: int
+    fecha: date | None
+    partida_nombre: str
+    tipo: str
+    descripcion: str
+    cantidad: float | None
+    unidad: str
+    precio_unitario: DineroOpcional
+    monto: DineroOpcional
+    con_factura: bool
+    errores: list[str]
+    ya_importada: bool
+
+
+class ResultadoImportacion(BaseModel):
+    filas: list[FilaImportada]
+    nuevas: int
+    ya_importadas: int
+    con_errores: int
+    total: Dinero
+    guardadas: int = 0
+
+
 class Anulacion(BaseModel):
     motivo: str = Field(min_length=3, max_length=500)
 
 
-# --- Día y cierres ---
+# --- Día ---
 
 
 class Dia(BaseModel):
@@ -241,12 +274,6 @@ class Dia(BaseModel):
     gastos: list[GastoSalida]
     total_dia: Dinero
     acumulado: Dinero
-    cerrado: bool
-    cerrado_por: str | None = None
-
-
-class CierreEntrada(BaseModel):
-    fecha: date | None = None
 
 
 # --- Indicadores ---
@@ -296,15 +323,6 @@ class IndicadoresObra(BaseModel):
     advertencias: list[AdvertenciaSalida]
     partidas: list[PartidaIndicadores]
     curva: list[PuntoCurvaSalida]
-    hitos: list[HitoSalida]
-
-
-class Alerta(BaseModel):
-    obra_id: int
-    obra_nombre: str
-    partida_id: int | None = None
-    nivel: Literal["amarillo", "rojo"]
-    mensaje: str
 
 
 # --- Cronograma ---
@@ -414,206 +432,3 @@ class Cronograma(BaseModel):
     costo_mano_obra: Dinero = Decimal("0")
     costo_materiales: Dinero = Decimal("0")
     costo_total: Dinero = Decimal("0")
-
-
-# --- Estimación desde plano ---
-
-RolCapa = Literal["muros", "puertas", "ventanas", "ambientes", "columnas", "ignorar"]
-PasoEstimacion = Literal["capas", "plantas", "formulario", "cantidades", "confirmada", "generada"]
-Oficio = Literal[
-    "tierras",
-    "estructura",
-    "albanileria",
-    "pisos",
-    "electricidad",
-    "plomeria",
-    "carpinteria",
-    "techo",
-    "pintura",
-    "limpieza",
-]
-
-
-class CapasEntrada(BaseModel):
-    capas: dict[str, RolCapa]
-    unidades: Literal[1, 2, 4, 5, 6] = Field(description="1 pulgadas, 2 pies, 4 mm, 5 cm, 6 m")
-
-
-class PlantaEntrada(BaseModel):
-    indice: int = Field(ge=0)
-    nombre: str = Field(max_length=60)
-    incluir: bool
-    repeticiones: int = Field(default=1, ge=1, le=60)
-
-
-class FormularioEntrada(BaseModel):
-    tipo_obra: Literal["vivienda", "departamentos", "comercial"] = "vivienda"
-    altura_piso: float = Field(default=2.60, ge=2.0, le=6.0)
-    tipo_muro: Literal["ladrillo_6h", "bloque_cemento", "adobe"] = "ladrillo_6h"
-    espesor_exterior: float = Field(default=0.18, ge=0.08, le=0.6)
-    espesor_interior: float = Field(default=0.12, ge=0.05, le=0.4)
-    losa: Literal["alivianada", "maciza", "viguetas"] = "alivianada"
-    cubierta: Literal["losa", "calamina", "teja"] = "losa"
-    fundacion: Literal["zapatas", "cimiento_corrido"] = "zapatas"
-    acabado: Literal["economico", "medio", "alto"] = "medio"
-    piso: Literal["ceramica", "porcelanato", "cemento"] = "ceramica"
-    banos: int | None = Field(default=None, ge=0, le=50)
-    cocinas: int | None = Field(default=None, ge=0, le=50)
-
-
-class CantidadesEntrada(BaseModel):
-    ediciones: dict[str, Annotated[float, Field(ge=0, le=1_000_000)]] = Field(default_factory=dict)
-    confirmar: bool = False
-
-
-class CapaSalida(BaseModel):
-    nombre: str
-    lineas: int
-    bloques: int
-    arcos: int
-    textos: int
-    rol: RolCapa
-    rol_sugerido: RolCapa
-    recordada: bool
-
-
-class PlantaSalida(BaseModel):
-    indice: int
-    nombre: str
-    incluir: bool
-    repeticiones: int
-    ancho: float | None
-    alto: float | None
-    detalle: str
-
-
-class PisoMedidoSalida(BaseModel):
-    nombre: str
-    repeticiones: int
-    area_planta: float
-    largo_muros: float
-    perimetro_exterior: float
-    ambientes: int
-    banos: int
-    cocinas: int
-    puertas: int
-    ventanas: int
-
-
-class CantidadSalida(BaseModel):
-    clave: str
-    rubro: str
-    nombre: str
-    piso: str | None
-    unidad: str
-    cantidad: float
-    cantidad_original: float | None  # lo calculado, si se corrigió a mano
-    origen: Literal["plano", "formulario", "proporcion", "editada"]
-    origen_original: Literal["plano", "formulario", "proporcion"] | None
-    detalle: str
-
-
-class EstimacionSalida(BaseModel):
-    id: int
-    obra_id: int
-    tipo_archivo: Literal["dxf", "ifc"]
-    nombre_archivo: str
-    paso: PasoEstimacion
-    pasos: list[PasoEstimacion]
-    unidades: int | None
-    unidades_deducidas: bool
-    capas: list[CapaSalida]
-    plantas: list[PlantaSalida]
-    formulario: dict | None
-    datos_del_modelo: list[str]
-    pisos_medidos: list[PisoMedidoSalida]
-    cantidades: list[CantidadSalida]
-    avisos: list[str]
-    ejecucion: dict | None
-    creado_en: datetime
-
-
-class EstimacionResumen(Modelo):
-    id: int
-    tipo_archivo: str
-    nombre_archivo: str
-    paso: str
-    creado_en: datetime
-
-
-class EjecucionEntrada(BaseModel):
-    fecha_inicio: date
-    dias_semana: Literal[5, 6, 7] = 6
-    entrega_deseada: date | None = None
-    cuadrillas: dict[Oficio, Annotated[int, Field(ge=1, le=10)]] = Field(default_factory=dict)
-    subcontratos: list[Oficio] = Field(default_factory=list, description="Oficios que no compiten por cuadrilla")
-
-    @model_validator(mode="after")
-    def _fechas(self):
-        if self.entrega_deseada and self.entrega_deseada <= self.fecha_inicio:
-            raise ValueError("La entrega deseada debe ser después del inicio")
-        return self
-
-
-class GenerarEntrada(EjecucionEntrada):
-    modo: Literal["reemplazar", "agregar"]
-
-
-class EnlacePasoSalida(BaseModel):
-    clave: str
-    desfase_dias: int
-    origen: Literal["tecnica", "cuadrilla"]
-
-
-class PasoSalida(BaseModel):
-    clave: str
-    nombre: str
-    fase: str
-    oficio: Oficio
-    cantidad: float | None
-    unidad: str
-    dias_trabajo: int
-    duracion_dias: int
-    personas: int
-    inicio: date
-    fin: date
-    holgura_dias: int
-    critica: bool
-    predecesoras: list[EnlacePasoSalida]
-    costo_mano_obra: Dinero
-    costo_materiales: Dinero
-
-
-class OficioSalida(BaseModel):
-    clave: Oficio
-    nombre: str
-    cuadrillas: int
-    subcontrato: bool
-    personas_por_cuadrilla: int
-    pasos: int
-    dias_trabajo: int
-    en_ruta_critica: bool
-
-
-class SugerenciaSalida(BaseModel):
-    oficio: Oficio
-    nombre: str
-    dias_menos: int
-    costo_extra: Dinero
-
-
-class PropuestaSalida(BaseModel):
-    ejecucion: EjecucionEntrada
-    pasos: list[PasoSalida]
-    fases: list[str]
-    oficios: list[OficioSalida]
-    inicio: date
-    fin: date
-    dias_calendario: int
-    entrega_deseada: date | None
-    dias_de_retraso: int | None
-    costo_mano_obra: Dinero
-    costo_materiales: Dinero
-    costo_total: Dinero
-    sugerencias: list[SugerenciaSalida]
-    actividades_actuales: int = Field(description="Actividades que ya tiene el cronograma de la obra")

@@ -1,4 +1,4 @@
-# Blueprint de Render: app web (misma imagen del Dockerfile) + PostgreSQL + disco para fotos y planos.
+# Blueprint de Render: app web (misma imagen del Dockerfile) + PostgreSQL + disco para fotos.
 # Render → New → Blueprint → elegir este repo. Costo aprox.: web Starter US$7 + Postgres Basic-256mb US$6
 # + 1 GB de base (US$0,30) + 1 GB de disco (US$0,25) al mes.
 services:
@@ -26,8 +26,6 @@ services:
         value: produccion
       - key: CARPETA_FOTOS
         value: /data/fotos
-      - key: CARPETA_PLANOS
-        value: /data/planos
 
 databases:
   - name: verdad-contable-db
