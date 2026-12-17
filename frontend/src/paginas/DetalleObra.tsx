@@ -121,18 +121,6 @@ export function DetalleObra() {
                 </div>
               </Tarjeta>
 
-              <Tarjeta className="flex flex-wrap items-center justify-between gap-3">
-                <div className="min-w-0 flex-1 basis-60">
-                  <h2 className="font-semibold text-stone-900">Estimar desde plano</h2>
-                  <p className="text-sm text-stone-600">
-                    Sube el plano CAD (DXF) o BIM (IFC) y calcula las cantidades de la obra.
-                  </p>
-                </div>
-                <BotonEnlace a={`/obras/${obraId}/estimar`} variante="secundario">
-                  Subir plano
-                </BotonEnlace>
-              </Tarjeta>
-
               <Tarjeta>
                 <h2 className="mb-3 font-semibold text-stone-900">Línea de tiempo</h2>
                 <Gantt cronograma={c} />
@@ -247,7 +235,7 @@ function Resumen({ obraId }: { obraId: string }) {
 
         <Tarjeta>
           <h2 className="mb-3 font-semibold text-stone-900">Curva de avance y gasto</h2>
-          <Curva puntos={d.curva} hitos={d.hitos} corte={d.corte} />
+          <Curva puntos={d.curva} corte={d.corte} />
         </Tarjeta>
       </div>
 
@@ -551,7 +539,7 @@ function FormActividad({
 }) {
   const cambio = useCambio(obraId);
   const [nombre, setNombre] = useState(actividad?.nombre ?? "");
-  // Actividad nueva: en semanas. Las que se crearon solo en días (o desde el plano) se editan en días.
+  // Actividad nueva: en semanas. Las que se crearon solo en días se editan en días.
   const [duracion, setDuracion] = useState(
     String(actividad ? (actividad.duracion_cantidad ?? actividad.duracion_dias) : 1).replace(".", ","),
   );

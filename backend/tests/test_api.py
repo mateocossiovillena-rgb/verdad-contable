@@ -1,4 +1,4 @@
-"""Flujo completo de la API: dueño, encargado, gastos, avances y cierres."""
+"""Flujo completo de la API: dueño, encargado, gastos y avances."""
 
 import base64
 from datetime import timedelta
@@ -74,8 +74,8 @@ def test_gastos_generales_con_presupuesto_no_dan_alertas_falsas(cliente, dueno):
     assert r.status_code == 200, r.text
     r = cliente.post(f"/api/obras/{obra['id']}/gastos", json={"monto": 100, "tipo": "transporte"}, headers=dueno)
     assert r.status_code == 201, r.text
-    mensajes = [a["mensaje"] for a in cliente.get("/api/alertas", headers=dueno).json()]
-    assert not any("Gastos generales" in m or "atrasad" in m for m in mensajes), mensajes
+    resumen = cliente.get("/api/obras", headers=dueno).json()[0]
+    assert resumen["alertas"] == 0, resumen
 
 
 def test_flujo_completo_e_indicadores(cliente, dueno):
@@ -111,7 +111,7 @@ def test_flujo_completo_e_indicadores(cliente, dueno):
 
     dia = cliente.get(f"/api/obras/{obra['id']}/dia", headers=encargado).json()
     assert cliente.get(f"/api/fotos/{dia['gastos'][0]['foto']}").status_code == 200
-    assert dia["total_dia"] == 4600.5 and dia["acumulado"] == 4600.5 and not dia["cerrado"]
+    assert dia["total_dia"] == 4600.5 and dia["acumulado"] == 4600.5
 
     # El encargado no ve indicadores ni presupuestos.
     assert cliente.get(f"/api/obras/{obra['id']}/indicadores", headers=encargado).status_code == 403
@@ -131,23 +131,30 @@ def test_flujo_completo_e_indicadores(cliente, dueno):
     codigos = {a["codigo"] for p in ind["partidas"] for a in p["advertencias"]}
     assert "gasto_sin_presupuesto" in codigos
 
-    alertas = cliente.get("/api/alertas", headers=dueno).json()
-    assert alertas and alertas[0]["nivel"] == "rojo"
+    assert cliente.get("/api/obras", headers=dueno).json()[0]["alertas"] > 0
 
 
-def test_cierre_del_dia(cliente, dueno):
+def test_gasto_por_cantidad_y_precio_unitario(cliente, dueno):
     obra = crear_obra(cliente, dueno)
-    encargado = crear_encargado(cliente, dueno, [obra["id"]])
-    cliente.post(f"/api/obras/{obra['id']}/gastos", json={"monto": 50, "tipo": "caja_chica"}, headers=encargado)
-    r = cliente.post(f"/api/obras/{obra['id']}/cierres", json={}, headers=encargado)
-    assert r.status_code == 201 and r.json()["cerrado"]
-    r = cliente.post(f"/api/obras/{obra['id']}/gastos", json={"monto": 10, "tipo": "caja_chica"}, headers=encargado)
-    assert r.status_code == 409
-    hoy = servicios.hoy().isoformat()
-    assert cliente.delete(f"/api/obras/{obra['id']}/cierres/{hoy}", headers=encargado).status_code == 403
-    assert cliente.delete(f"/api/obras/{obra['id']}/cierres/{hoy}", headers=dueno).status_code == 204
-    r = cliente.post(f"/api/obras/{obra['id']}/gastos", json={"monto": 10, "tipo": "caja_chica"}, headers=encargado)
-    assert r.status_code == 201
+    r = cliente.post(
+        f"/api/obras/{obra['id']}/gastos",
+        json={"cantidad": "12.5", "unidad": "bolsa", "precio_unitario": "62.30", "tipo": "material"},
+        headers=dueno,
+    )
+    assert r.status_code == 201, r.text
+    g = r.json()
+    assert g["monto"] == 778.75 and g["cantidad"] == 12.5 and g["unidad"] == "bolsa" and g["precio_unitario"] == 62.3
+    # Si viene cantidad, el total siempre sale de cantidad × precio.
+    r = cliente.post(
+        f"/api/obras/{obra['id']}/gastos",
+        json={"cantidad": 2, "precio_unitario": 10, "monto": 999, "tipo": "material"},
+        headers=dueno,
+    )
+    assert r.json()["monto"] == 20
+    r = cliente.post(f"/api/obras/{obra['id']}/gastos", json={"cantidad": 2, "tipo": "material"}, headers=dueno)
+    assert r.status_code == 422
+    r = cliente.post(f"/api/obras/{obra['id']}/gastos", json={"tipo": "material"}, headers=dueno)
+    assert r.status_code == 422
 
 
 def test_anular_gasto_y_exportar(cliente, dueno):

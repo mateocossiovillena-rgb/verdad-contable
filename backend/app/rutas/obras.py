@@ -1,4 +1,4 @@
-"""Obras, partidas, hitos, indicadores y alertas."""
+"""Obras, partidas e indicadores."""
 
 from datetime import date
 from decimal import Decimal
@@ -12,9 +12,6 @@ from app.calculos import valor_ganado as vg
 from app.db import obtener_sesion
 from app.esquemas import (
     AdvertenciaSalida,
-    Alerta,
-    HitoEntrada,
-    HitoSalida,
     IndicadoresObra,
     IndicadoresSalida,
     ObraEntrada,
@@ -25,7 +22,7 @@ from app.esquemas import (
     PartidaSalida,
     PuntoCurvaSalida,
 )
-from app.modelos import ROL_DUENO, Avance, Gasto, Hito, Obra, Partida, Usuario
+from app.modelos import ROL_DUENO, Avance, Gasto, Obra, Partida, Usuario
 from app.seguridad import ids_obras_visibles, obra_propia, obra_visible, solo_dueno, usuario_actual
 
 rutas = APIRouter(prefix="/api", tags=["obras"])
@@ -160,18 +157,7 @@ def indicadores_obra(
             )
             for p in curva
         ],
-        hitos=[HitoSalida.model_validate(h) for h in servicios.hitos_de_obra(sesion, obra.id)],
     )
-
-
-@rutas.get("/alertas", response_model=list[Alerta])
-def alertas(dueno: Usuario = Depends(solo_dueno), sesion: Session = Depends(obtener_sesion)):
-    corte = servicios.hoy()
-    salida = []
-    for obra in sesion.scalars(select(Obra).where(Obra.dueno_id == dueno.id).order_by(Obra.nombre)):
-        salida.extend(servicios.alertas_de_obra(sesion, obra, corte))
-    salida.sort(key=lambda a: a["nivel"] != "rojo")
-    return salida
 
 
 # --- Partidas ---
@@ -250,51 +236,5 @@ def borrar_partida(partida_id: int, dueno: Usuario = Depends(solo_dueno), sesion
     if tiene_registros:
         raise HTTPException(status.HTTP_409_CONFLICT, "Este trabajo ya tiene gastos o avances; no se puede borrar")
     sesion.delete(partida)
-    sesion.commit()
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
-
-
-# --- Hitos ---
-
-
-@rutas.get("/obras/{obra_id}/hitos", response_model=list[HitoSalida])
-def listar_hitos(obra_id: int, usuario: Usuario = Depends(usuario_actual), sesion: Session = Depends(obtener_sesion)):
-    obra_visible(sesion, usuario, obra_id)
-    return servicios.hitos_de_obra(sesion, obra_id)
-
-
-@rutas.post("/obras/{obra_id}/hitos", response_model=HitoSalida, status_code=status.HTTP_201_CREATED)
-def crear_hito(
-    obra_id: int, datos: HitoEntrada, dueno: Usuario = Depends(solo_dueno), sesion: Session = Depends(obtener_sesion)
-):
-    obra_propia(sesion, dueno, obra_id)
-    hito = Hito(obra_id=obra_id, **datos.model_dump())
-    sesion.add(hito)
-    sesion.commit()
-    return hito
-
-
-def _hito_propio(sesion: Session, dueno: Usuario, hito_id: int) -> Hito:
-    hito = sesion.get(Hito, hito_id)
-    if hito is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Fecha clave no encontrada")
-    obra_propia(sesion, dueno, hito.obra_id)
-    return hito
-
-
-@rutas.put("/hitos/{hito_id}", response_model=HitoSalida)
-def editar_hito(
-    hito_id: int, datos: HitoEntrada, dueno: Usuario = Depends(solo_dueno), sesion: Session = Depends(obtener_sesion)
-):
-    hito = _hito_propio(sesion, dueno, hito_id)
-    for campo, valor in datos.model_dump().items():
-        setattr(hito, campo, valor)
-    sesion.commit()
-    return hito
-
-
-@rutas.delete("/hitos/{hito_id}", status_code=status.HTTP_204_NO_CONTENT)
-def borrar_hito(hito_id: int, dueno: Usuario = Depends(solo_dueno), sesion: Session = Depends(obtener_sesion)):
-    sesion.delete(_hito_propio(sesion, dueno, hito_id))
     sesion.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

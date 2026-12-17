@@ -136,11 +136,6 @@ def test_corregir_gasto(cliente, dueno):
         == 200
     )
 
-    # Con el día cerrado ya no se corrige.
-    cliente.post(f"/api/obras/{obra['id']}/cierres", json={}, headers=encargado)
-    r = cliente.put(f"/api/gastos/{gasto['id']}", json={"monto": 130, "tipo": "material"}, headers=dueno)
-    assert r.status_code == 409
-
 
 def test_no_corrige_gastos_anulados(cliente, dueno):
     obra = crear_obra(cliente, dueno)

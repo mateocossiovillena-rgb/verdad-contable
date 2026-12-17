@@ -94,7 +94,7 @@ export async function enviarPendientes(): Promise<number> {
         enviados++;
       } catch (e) {
         if (reintentable(e)) break;
-        // El servidor lo rechazó (ej. día cerrado): se marca para que el usuario decida.
+        // El servidor lo rechazó (ej. dato no válido): se marca para que el usuario decida.
         const mensaje = e instanceof ErrorApi ? e.message : "No se pudo enviar";
         guardar(leerPendientes().map((x) => (x.id === p.id ? { ...x, error: mensaje } : x)));
       }

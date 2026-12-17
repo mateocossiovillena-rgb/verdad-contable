@@ -14,17 +14,16 @@ from sqlalchemy import select
 
 from app import config, servicios
 from app.db import FabricaSesion
+from app.esquemas import total_gasto
 from app.modelos import (
     ROL_DUENO,
     ROL_ENCARGADO,
     Actividad,
     Asignacion,
     Avance,
-    CierreDia,
     Dependencia,
     Fase,
     Gasto,
-    Hito,
     Obra,
     Partida,
     Usuario,
@@ -32,6 +31,15 @@ from app.modelos import (
 from app.seguridad import cifrar_clave
 
 CORREO_DEMO = "demo@verdadcontable.bo"
+
+# Unidad y precio unitario de los gastos de ejemplo; None = global (cantidad 1 y el precio es el total).
+PRECIOS_DEMO: dict[str, tuple[str, int | None]] = {
+    "material": ("bolsa", 62),
+    "mano_obra": ("jornal", 180),
+    "subcontrato": ("global", None),
+    "caja_chica": ("global", None),
+    "transporte": ("viaje", 150),
+}
 
 # (código, nombre, fase, día de inicio, duración en días, presupuesto Bs, ritmo de avance, ritmo de gasto)
 # Ritmo 1.0 = va según lo previsto; menor = atrasado; mayor gasto = gasta de más.
@@ -51,7 +59,7 @@ DEPENDENCIAS = [("2", "4", 10), ("4", "5", 0), ("4", "6", 5), ("4", "7", 5), ("5
 DIAS_TRANSCURRIDOS = 48
 TIPOS = ["material", "material", "material", "mano_obra", "mano_obra", "transporte", "subcontrato"]
 DESCRIPCIONES = {
-    "material": ["Cemento 20 bolsas", "Fierro de 3/8", "Ladrillo 6 huecos", "Arena y grava", "Clavos y alambre"],
+    "material": ["Cemento", "Fierro de 3/8", "Ladrillo 6 huecos", "Arena y grava", "Clavos y alambre"],
     "mano_obra": ["Jornales albañiles", "Pago ayudantes semana", "Jornal maestro"],
     "transporte": ["Flete volqueta", "Taxi carga materiales"],
     "subcontrato": ["Encofrado (subcontrato)", "Fierrero a destajo"],
@@ -124,13 +132,21 @@ def cargar() -> None:
                 gasto_dia = presupuesto / dias * ritmo_gasto
                 for _ in range(aleatorio.choice([1, 1, 2])):
                     tipo = aleatorio.choice(TIPOS)
-                    monto = Decimal(str(round(gasto_dia * aleatorio.uniform(0.4, 0.9), 1)))
+                    unidad, precio = PRECIOS_DEMO[tipo]
+                    if precio is None:
+                        cantidad, precio = Decimal("1"), Decimal(str(round(gasto_dia * aleatorio.uniform(0.4, 0.9))))
+                    else:
+                        cantidad = Decimal(max(1, round(gasto_dia * aleatorio.uniform(0.4, 0.9) / precio)))
+                        precio = Decimal(precio)
                     sesion.add(
                         Gasto(
                             obra_id=obra.id,
                             partida_id=partida.id,
                             fecha=dia,
-                            monto=monto,
+                            monto=total_gasto(cantidad, precio),
+                            cantidad=cantidad,
+                            unidad=unidad,
+                            precio_unitario=precio,
                             tipo=tipo,
                             descripcion=aleatorio.choice(DESCRIPCIONES[tipo]),
                             con_factura=aleatorio.random() < 0.45,
@@ -149,7 +165,10 @@ def cargar() -> None:
                         obra_id=obra.id,
                         partida_id=generales.id,
                         fecha=fecha,
-                        monto=Decimal(aleatorio.choice([35, 50, 80, 120])),
+                        monto=Decimal(precio_caja := aleatorio.choice([35, 50, 80, 120])),
+                        cantidad=Decimal("1"),
+                        unidad="global",
+                        precio_unitario=Decimal(precio_caja),
                         tipo="caja_chica",
                         descripcion="Refrigerio y agua",
                         con_factura=False,
@@ -157,30 +176,6 @@ def cargar() -> None:
                     )
                 )
         sesion.flush()
-        # Días cerrados hasta anteayer (ayer queda sin cerrar para ver la alerta).
-        for d in range(DIAS_TRANSCURRIDOS - 1):
-            fecha = inicio + timedelta(days=d)
-            sesion.add(
-                CierreDia(
-                    obra_id=obra.id,
-                    fecha=fecha,
-                    total_dia=servicios.gastado_en(sesion, obra.id, fecha),
-                    acumulado=servicios.gastado_hasta(sesion, obra.id, fecha),
-                    usuario_id=encargado.id,
-                )
-            )
-        sesion.add_all(
-            [
-                Hito(
-                    obra_id=obra.id,
-                    nombre="Cimientos terminados",
-                    fecha_prevista=inicio + timedelta(days=13),
-                    fecha_real=inicio + timedelta(days=14),
-                ),
-                Hito(obra_id=obra.id, nombre="Obra gruesa terminada", fecha_prevista=inicio + timedelta(days=74)),
-                Hito(obra_id=obra.id, nombre="Entrega de la casa", fecha_prevista=obra.fecha_fin),
-            ]
-        )
         sesion.commit()
         print("Listo. Dueño: demo@verdadcontable.bo / demo1234 · Encargado: 70000000 / PIN 123456")
 

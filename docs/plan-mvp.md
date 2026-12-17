@@ -1,5 +1,8 @@
 # Plan del MVP — Verdad Contable
 
+> Plan original (histórico). El 2026-12-17 la app se achicó: se quitaron los hitos, el cierre del día, la
+> pantalla de alertas y la estimación desde plano. Ver el estado actual en `CLAUDE.md`.
+
 Objetivo: que un constructor sepa en 10 segundos **cuánto gastó realmente** en una obra y **si va atrasado
 o gastando de más**. Mobile first, en español, moneda Bs.
 

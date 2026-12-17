@@ -67,14 +67,6 @@ export interface Partida {
   porcentaje_avance: number;
 }
 
-export interface Hito {
-  id: number;
-  obra_id: number;
-  nombre: string;
-  fecha_prevista: string;
-  fecha_real: string | null;
-}
-
 export interface Gasto {
   id: number;
   obra_id: number;
@@ -82,6 +74,9 @@ export interface Gasto {
   partida_nombre: string;
   fecha: string;
   monto: number;
+  cantidad: number | null;
+  unidad: string;
+  precio_unitario: number | null;
   tipo: TipoGasto;
   descripcion: string;
   con_factura: boolean;
@@ -94,8 +89,6 @@ export interface Gasto {
   insumo_id: number | null;
   insumo_nombre: string;
   insumo_unidad: string;
-  cantidad: number | null;
-  precio_unitario: number | null;
   editado_en: string | null;
 }
 
@@ -124,8 +117,30 @@ export interface Dia {
   gastos: Gasto[];
   total_dia: number;
   acumulado: number;
-  cerrado: boolean;
-  cerrado_por: string | null;
+}
+
+export interface FilaImportada {
+  fila: number;
+  fecha: string | null;
+  partida_nombre: string;
+  tipo: TipoGasto | "";
+  descripcion: string;
+  cantidad: number | null;
+  unidad: string;
+  precio_unitario: number | null;
+  monto: number | null;
+  con_factura: boolean;
+  errores: string[];
+  ya_importada: boolean;
+}
+
+export interface ResultadoImportacion {
+  filas: FilaImportada[];
+  nuevas: number;
+  ya_importadas: number;
+  con_errores: number;
+  total: number;
+  guardadas: number;
 }
 
 export interface Indicadores {
@@ -172,15 +187,6 @@ export interface IndicadoresObra {
   advertencias: Advertencia[];
   partidas: PartidaIndicadores[];
   curva: PuntoCurva[];
-  hitos: Hito[];
-}
-
-export interface Alerta {
-  obra_id: number;
-  obra_nombre: string;
-  partida_id: number | null;
-  nivel: "amarillo" | "rojo";
-  mensaje: string;
 }
 
 export type TipoRecurso = "mano_obra" | "material";
@@ -236,186 +242,4 @@ export interface Cronograma {
   costo_mano_obra: number;
   costo_materiales: number;
   costo_total: number;
-}
-
-// --- Estimación desde plano ---
-
-export type RolCapa = "muros" | "puertas" | "ventanas" | "ambientes" | "columnas" | "ignorar";
-export type PasoEstimacion = "capas" | "plantas" | "formulario" | "cantidades" | "confirmada" | "generada";
-export type OrigenCantidad = "plano" | "formulario" | "proporcion" | "editada";
-
-export interface CapaPlano {
-  nombre: string;
-  lineas: number;
-  bloques: number;
-  arcos: number;
-  textos: number;
-  rol: RolCapa;
-  rol_sugerido: RolCapa;
-  recordada: boolean;
-}
-
-export interface PlantaPlano {
-  indice: number;
-  nombre: string;
-  incluir: boolean;
-  repeticiones: number;
-  ancho: number | null;
-  alto: number | null;
-  detalle: string;
-}
-
-export interface PisoMedido {
-  nombre: string;
-  repeticiones: number;
-  area_planta: number;
-  largo_muros: number;
-  perimetro_exterior: number;
-  ambientes: number;
-  banos: number;
-  cocinas: number;
-  puertas: number;
-  ventanas: number;
-}
-
-export interface CantidadObra {
-  clave: string;
-  rubro: string;
-  nombre: string;
-  piso: string | null;
-  unidad: string;
-  cantidad: number;
-  cantidad_original: number | null;
-  origen: OrigenCantidad;
-  origen_original: Exclude<OrigenCantidad, "editada"> | null;
-  detalle: string;
-}
-
-export interface FormularioPlano {
-  tipo_obra: "vivienda" | "departamentos" | "comercial";
-  altura_piso: number;
-  tipo_muro: "ladrillo_6h" | "bloque_cemento" | "adobe";
-  espesor_exterior: number;
-  espesor_interior: number;
-  losa: "alivianada" | "maciza" | "viguetas";
-  cubierta: "losa" | "calamina" | "teja";
-  fundacion: "zapatas" | "cimiento_corrido";
-  acabado: "economico" | "medio" | "alto";
-  piso: "ceramica" | "porcelanato" | "cemento";
-  banos: number | null;
-  cocinas: number | null;
-}
-
-export interface Estimacion {
-  id: number;
-  obra_id: number;
-  tipo_archivo: "dxf" | "ifc";
-  nombre_archivo: string;
-  paso: PasoEstimacion;
-  pasos: PasoEstimacion[];
-  unidades: number | null;
-  unidades_deducidas: boolean;
-  capas: CapaPlano[];
-  plantas: PlantaPlano[];
-  formulario: FormularioPlano | null;
-  datos_del_modelo: string[];
-  pisos_medidos: PisoMedido[];
-  cantidades: CantidadObra[];
-  avisos: string[];
-  ejecucion: Ejecucion | null;
-  creado_en: string;
-}
-
-export interface EstimacionResumen {
-  id: number;
-  tipo_archivo: "dxf" | "ifc";
-  nombre_archivo: string;
-  paso: PasoEstimacion;
-  creado_en: string;
-}
-
-/** Segmento [x1, y1, x2, y2] en metros, con el origen abajo a la izquierda. */
-export type Segmento = [number, number, number, number];
-
-export interface PlantaDibujada {
-  nombre: string;
-  ancho: number;
-  alto: number;
-  muros: Segmento[];
-  ambientes: { nombre: string; area: number; puntos: [number, number][] }[];
-  aberturas: { tipo: "puerta" | "ventana"; x: number; y: number; x2: number; y2: number }[];
-}
-
-export interface GeometriaPlano {
-  zonas: { indice: number; ancho: number; alto: number; muros: Segmento[] }[];
-  plantas: PlantaDibujada[];
-}
-
-// --- Cronograma desde la estimación ---
-
-export type Oficio =
-  | "tierras"
-  | "estructura"
-  | "albanileria"
-  | "pisos"
-  | "electricidad"
-  | "plomeria"
-  | "carpinteria"
-  | "techo"
-  | "pintura"
-  | "limpieza";
-
-export interface Ejecucion {
-  fecha_inicio: string;
-  dias_semana: 5 | 6 | 7;
-  entrega_deseada: string | null;
-  cuadrillas: Partial<Record<Oficio, number>>;
-  subcontratos: Oficio[];
-}
-
-export interface PasoPropuesto {
-  clave: string;
-  nombre: string;
-  fase: string;
-  oficio: Oficio;
-  cantidad: number | null;
-  unidad: string;
-  dias_trabajo: number;
-  duracion_dias: number;
-  personas: number;
-  inicio: string;
-  fin: string;
-  holgura_dias: number;
-  critica: boolean;
-  predecesoras: { clave: string; desfase_dias: number; origen: "tecnica" | "cuadrilla" }[];
-  costo_mano_obra: number;
-  costo_materiales: number;
-}
-
-export interface OficioPropuesto {
-  clave: Oficio;
-  nombre: string;
-  cuadrillas: number;
-  subcontrato: boolean;
-  personas_por_cuadrilla: number;
-  pasos: number;
-  dias_trabajo: number;
-  en_ruta_critica: boolean;
-}
-
-export interface Propuesta {
-  ejecucion: Ejecucion;
-  pasos: PasoPropuesto[];
-  fases: string[];
-  oficios: OficioPropuesto[];
-  inicio: string;
-  fin: string;
-  dias_calendario: number;
-  entrega_deseada: string | null;
-  dias_de_retraso: number | null;
-  costo_mano_obra: number;
-  costo_materiales: number;
-  costo_total: number;
-  sugerencias: { oficio: Oficio; nombre: string; dias_menos: number; costo_extra: number }[];
-  actividades_actuales: number;
 }

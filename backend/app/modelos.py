@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
-from sqlalchemy import JSON, Boolean, Date, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, Numeric, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -92,16 +92,6 @@ class Partida(Base):
     obra: Mapped[Obra] = relationship(back_populates="partidas")
 
 
-class Hito(Base):
-    __tablename__ = "hito"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    obra_id: Mapped[int] = mapped_column(ForeignKey("obra.id", ondelete="CASCADE"), index=True)
-    nombre: Mapped[str] = mapped_column(String(160))
-    fecha_prevista: Mapped[date] = mapped_column(Date)
-    fecha_real: Mapped[date | None] = mapped_column(Date)
-
-
 class Avance(Base):
     """Observación de avance físico. Solo se agregan; nunca se editan."""
 
@@ -128,7 +118,11 @@ class Gasto(Base):
     obra_id: Mapped[int] = mapped_column(ForeignKey("obra.id", ondelete="CASCADE"), index=True)
     partida_id: Mapped[int] = mapped_column(ForeignKey("partida.id"), index=True)
     fecha: Mapped[date] = mapped_column(Date, index=True)
+    # monto = cantidad × precio unitario (los gastos antiguos solo tienen monto).
     monto: Mapped[Decimal] = mapped_column(DINERO)
+    cantidad: Mapped[Decimal | None] = mapped_column(Numeric(14, 3))
+    unidad: Mapped[str] = mapped_column(String(20), default="", server_default="")
+    precio_unitario: Mapped[Decimal | None] = mapped_column(DINERO)
     tipo: Mapped[str] = mapped_column(String(20))
     descripcion: Mapped[str] = mapped_column(Text, default="")
     con_factura: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -174,19 +168,6 @@ class Insumo(Base):
     proveedor: Mapped[str] = mapped_column(String(160), default="")
     activo: Mapped[bool] = mapped_column(Boolean, default=True)
     actualizado_en: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
-
-
-class CierreDia(Base):
-    __tablename__ = "cierre_dia"
-    __table_args__ = (UniqueConstraint("obra_id", "fecha"),)
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    obra_id: Mapped[int] = mapped_column(ForeignKey("obra.id", ondelete="CASCADE"), index=True)
-    fecha: Mapped[date] = mapped_column(Date)
-    total_dia: Mapped[Decimal] = mapped_column(DINERO)
-    acumulado: Mapped[Decimal] = mapped_column(DINERO)
-    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuario.id"))
-    creado_en: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
 
 
 # --- Cronograma ---
@@ -271,50 +252,3 @@ class RecursoActividad(Base):
     precio_unitario: Mapped[Decimal] = mapped_column(DINERO)
     por_dia: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     orden: Mapped[int] = mapped_column(Integer, default=0)
-
-
-# --- Estimación desde plano (CAD o BIM) ---
-
-
-class Estimacion(Base):
-    """Asistente "Estimar desde plano" de una obra: lo leído del archivo y lo que confirmó el dueño.
-
-    `paso` es el paso del asistente en el que quedó. CAD (dxf): capas → plantas → formulario → cantidades →
-    confirmada → generada. BIM (ifc): plantas → cantidades → confirmada → generada (el modelo responde el
-    formulario). `ejecucion` guarda cómo se va a ejecutar (inicio, días por semana, cuadrillas) al generar.
-    Las cantidades no se guardan: se calculan al leer con `medicion` y `formulario`. Solo se guardan las
-    correcciones a mano (`ediciones`), así no se pierden si se vuelve a un paso anterior.
-    """
-
-    __tablename__ = "estimacion"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    obra_id: Mapped[int] = mapped_column(ForeignKey("obra.id", ondelete="CASCADE"), index=True)
-    creado_por: Mapped[int] = mapped_column(ForeignKey("usuario.id"))
-    tipo_archivo: Mapped[str] = mapped_column(String(4))
-    nombre_archivo: Mapped[str] = mapped_column(String(200))
-    # Nombre aleatorio en la carpeta de planos; nunca se sirve en público.
-    archivo: Mapped[str] = mapped_column(String(80))
-    paso: Mapped[str] = mapped_column(String(20))
-    unidades: Mapped[int | None] = mapped_column(Integer)
-    lectura: Mapped[dict] = mapped_column(JSON, default=dict)
-    capas: Mapped[dict] = mapped_column(JSON, default=dict)
-    plantas: Mapped[list] = mapped_column(JSON, default=list)
-    formulario: Mapped[dict | None] = mapped_column(JSON)
-    medicion: Mapped[dict | None] = mapped_column(JSON)
-    ediciones: Mapped[dict] = mapped_column(JSON, default=dict)
-    ejecucion: Mapped[dict | None] = mapped_column(JSON)
-    creado_en: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
-    actualizado_en: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora, onupdate=ahora)
-
-
-class MapeoCapa(Base):
-    """Rol que el dueño le dio a una capa CAD, para sugerirlo igual en su próximo plano."""
-
-    __tablename__ = "mapeo_capa"
-    __table_args__ = (UniqueConstraint("dueno_id", "capa"),)
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    dueno_id: Mapped[int] = mapped_column(ForeignKey("usuario.id", ondelete="CASCADE"), index=True)
-    capa: Mapped[str] = mapped_column(String(120))  # nombre normalizado (mayúsculas, sin tildes)
-    rol: Mapped[str] = mapped_column(String(20))

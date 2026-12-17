@@ -2,13 +2,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api, descargar } from "../api";
-import { dinero, fecha } from "../formato";
+import { cantidad, dinero, fecha } from "../formato";
 import { TIPOS_GASTO, type Gasto, type TipoGasto } from "../tipos";
 import { Marco } from "../componentes/Marco";
-import { IconoDescargar, IconoRecibo } from "../componentes/iconos";
+import { IconoDescargar, IconoRecibo, IconoSubir } from "../componentes/iconos";
 import {
   avisar,
   Boton,
+  BotonEnlace,
   BotonIcono,
   Campo,
   Cargando,
@@ -80,6 +81,10 @@ export function Gastos() {
         </BotonIcono>
       }
     >
+      <BotonEnlace a={`/obras/${obraId}/gastos/importar`} variante="secundario" className="w-full sm:w-auto">
+        <IconoSubir />
+        Subir gastos desde Excel
+      </BotonEnlace>
       <Tarjeta className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Campo etiqueta="Desde">
           <Entrada type="date" value={filtros.desde} onChange={(e) => setFiltros({ ...filtros, desde: e.target.value })} />
@@ -135,6 +140,11 @@ export function Gastos() {
                       <div className="truncate font-medium text-stone-900">{g.descripcion || TIPOS_GASTO[g.tipo]}</div>
                       <div className="text-sm text-stone-600">
                         <span className="tabular-nums">{fecha(g.fecha)}</span> · {TIPOS_GASTO[g.tipo]} · {g.partida_nombre}
+                        {g.cantidad != null && (
+                          <div className="tabular-nums">
+                            {cantidad(g.cantidad)} {g.unidad} × {dinero(g.precio_unitario, moneda)}
+                          </div>
+                        )}
                       </div>
                       <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-stone-600">
                         {!g.con_factura && <Pildora tono="neutro">Sin factura</Pildora>}
@@ -170,6 +180,7 @@ export function Gastos() {
                   <th className="px-3 py-2.5">Tipo</th>
                   <th className="px-3 py-2.5">Trabajo</th>
                   <th className="px-3 py-2.5">Factura</th>
+                  <th className="px-3 py-2.5 text-right">Cantidad × P. unit.</th>
                   <th className="px-3 py-2.5 text-right">Monto</th>
                   <th className="px-4 py-2.5" />
                 </tr>
@@ -181,7 +192,7 @@ export function Gastos() {
               </tbody>
               <tfoot>
                 <tr className="border-t border-stone-200 font-semibold text-stone-900">
-                  <td className="px-4 py-3" colSpan={5}>
+                  <td className="px-4 py-3" colSpan={6}>
                     Total
                   </td>
                   <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums">{dinero(total, moneda)}</td>
@@ -234,6 +245,9 @@ function FilaGasto({
         <td className="whitespace-nowrap px-3 py-2.5">{TIPOS_GASTO[g.tipo]}</td>
         <td className="px-3 py-2.5">{g.partida_nombre}</td>
         <td className="px-3 py-2.5">{g.con_factura ? "Sí" : <Pildora tono="neutro">No</Pildora>}</td>
+        <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums text-stone-600">
+          {g.cantidad != null ? `${cantidad(g.cantidad)} ${g.unidad} × ${dinero(g.precio_unitario, moneda)}` : "—"}
+        </td>
         <td className="whitespace-nowrap px-3 py-2.5 text-right font-medium tabular-nums text-stone-900">{dinero(g.monto, moneda)}</td>
         <td className="px-4 py-2.5 text-right">
           <span className="inline-flex gap-3">
@@ -248,7 +262,7 @@ function FilaGasto({
       </tr>
       {abierto && (
         <tr>
-          <td colSpan={7} className="px-4 pb-3">
+          <td colSpan={8} className="px-4 pb-3">
             <FormAnular gasto={g} cerrar={() => alternar(null)} />
           </td>
         </tr>

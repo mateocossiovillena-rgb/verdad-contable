@@ -5,7 +5,7 @@ import { api } from "../api";
 import { dinero, fecha, leerMonto, pct } from "../formato";
 import type { IndicadoresObra } from "../tipos";
 import { Marco } from "../componentes/Marco";
-import { IconoCheck, IconoLadrillos, IconoMas } from "../componentes/iconos";
+import { IconoLadrillos, IconoMas } from "../componentes/iconos";
 import {
   avisar,
   BarraAvance,
@@ -15,7 +15,6 @@ import {
   Entrada,
   EstadoVacio,
   MensajeError,
-  Pildora,
   PildoraSemaforo,
   Tarjeta,
 } from "../componentes/ui";
@@ -27,7 +26,7 @@ export function useIndicadores(obraId: string | undefined) {
   });
 }
 
-/** Partidas (presupuesto, gasto y avance) e hitos de la obra. */
+/** Partidas (presupuesto, gasto y avance) de la obra. */
 export function Partidas() {
   const { obraId } = useParams();
   const datos = useIndicadores(obraId);
@@ -94,31 +93,6 @@ export function Partidas() {
           </div>
 
           <div className="space-y-4">
-            <Tarjeta className="space-y-3">
-              <h2 className="font-semibold text-stone-900">Fechas clave</h2>
-              {d.hitos.length === 0 ? (
-                <p className="text-sm text-stone-600">Sin fechas clave todavía.</p>
-              ) : (
-                <ul className="divide-y divide-stone-100">
-                  {d.hitos.map((h) => (
-                    <li key={h.id} className="flex items-center justify-between gap-3 py-2.5">
-                      <div className="min-w-0">
-                        <div className="truncate font-medium text-stone-900">{h.nombre}</div>
-                        <div className="text-sm tabular-nums text-stone-600">Previsto {fecha(h.fecha_prevista)}</div>
-                      </div>
-                      {h.fecha_real ? (
-                        <Pildora tono="bien">Cumplido {fecha(h.fecha_real)}</Pildora>
-                      ) : h.fecha_prevista < d.corte ? (
-                        <Pildora tono="problema">Vencido</Pildora>
-                      ) : (
-                        <Pildora tono="neutro">Pendiente</Pildora>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <NuevoHito obraId={obraId!} />
-            </Tarjeta>
             <p className="text-sm text-stone-600">
               Avance planificado de la obra al {fecha(d.corte)}: <span className="tabular-nums">{pct(d.indicadores.avance_planificado)}</span>
             </p>
@@ -213,39 +187,5 @@ function NuevaPartida({ obraId }: { obraId: string }) {
         </div>
       </form>
     </Tarjeta>
-  );
-}
-
-function NuevoHito({ obraId }: { obraId: string }) {
-  const [nombre, setNombre] = useState("");
-  const [prevista, setPrevista] = useState("");
-  const cliente = useQueryClient();
-  const crear = useMutation({
-    mutationFn: () => api(`/api/obras/${obraId}/hitos`, "POST", { nombre, fecha_prevista: prevista }),
-    onSuccess: () => {
-      cliente.invalidateQueries();
-      avisar(`Fecha clave «${nombre}» agregada`);
-      setNombre("");
-      setPrevista("");
-    },
-  });
-
-  function enviar(e: FormEvent) {
-    e.preventDefault();
-    crear.mutate();
-  }
-
-  return (
-    <form onSubmit={enviar} className="space-y-2 border-t border-stone-100 pt-3">
-      <Entrada value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Nueva fecha clave (ej. Losa vaciada)" required aria-label="Nombre de la fecha clave" />
-      <div className="flex gap-2">
-        <Entrada type="date" value={prevista} onChange={(e) => setPrevista(e.target.value)} required aria-label="Fecha prevista" />
-        <Boton type="submit" variante="secundario" disabled={crear.isPending} className="shrink-0">
-          <IconoCheck tamano={18} />
-          Agregar
-        </Boton>
-      </div>
-      <MensajeError error={crear.error} />
-    </form>
   );
 }

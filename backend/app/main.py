@@ -5,14 +5,13 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from app import config
-from app.rutas import cronograma, estimaciones, insumos, obras, registros, sesion
+from app.rutas import cronograma, insumos, obras, registros, sesion
 
 app = FastAPI(title="Verdad Contable", version="0.1.0")
 app.include_router(sesion.rutas)
 app.include_router(obras.rutas)
 app.include_router(registros.rutas)
 app.include_router(cronograma.rutas)
-app.include_router(estimaciones.rutas)
 app.include_router(insumos.rutas)
 
 

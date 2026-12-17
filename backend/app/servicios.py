@@ -9,7 +9,7 @@ from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
-from fastapi import HTTPException, status
+from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -20,11 +20,9 @@ from app.calculos import valor_ganado as vg
 from app.modelos import (
     Actividad,
     Avance,
-    CierreDia,
     Dependencia,
     Fase,
     Gasto,
-    Hito,
     Insumo,
     Obra,
     Partida,
@@ -130,7 +128,7 @@ def fechas_curva(obra: Obra, corte: date) -> list[date]:
     return sorted(x for x in fechas if x >= obra.fecha_inicio)
 
 
-# --- Días y cierres ---
+# --- Gastos del día ---
 
 
 def gastado_hasta(sesion: Session, obra_id: int, fecha: date) -> Decimal:
@@ -149,18 +147,6 @@ def gastado_en(sesion: Session, obra_id: int, fecha: date) -> Decimal:
         )
     )
     return Decimal(str(total))
-
-
-def cierre_de(sesion: Session, obra_id: int, fecha: date) -> CierreDia | None:
-    return sesion.scalar(select(CierreDia).where(CierreDia.obra_id == obra_id, CierreDia.fecha == fecha))
-
-
-def exigir_dia_abierto(sesion: Session, obra_id: int, fecha: date) -> None:
-    if cierre_de(sesion, obra_id, fecha) is not None:
-        raise HTTPException(
-            status.HTTP_409_CONFLICT,
-            f"El día {fecha.strftime('%d/%m/%Y')} ya está cerrado. Pide al dueño que lo reabra.",
-        )
 
 
 def gastos_con_nombres(sesion: Session, gastos: list[Gasto]) -> list[dict]:
@@ -200,10 +186,6 @@ def calcular(
     return datos, vg.calcular_obra([d for _, d in datos], corte)
 
 
-def hitos_de_obra(sesion: Session, obra_id: int) -> list[Hito]:
-    return list(sesion.scalars(select(Hito).where(Hito.obra_id == obra_id).order_by(Hito.fecha_prevista)))
-
-
 def alertas_de_obra(sesion: Session, obra: Obra, corte: date) -> list[dict]:
     _, resultado = calcular(sesion, obra, corte)
     alertas: list[dict] = []
@@ -231,9 +213,6 @@ def alertas_de_obra(sesion: Session, obra: Obra, corte: date) -> list[dict]:
         for aviso in r.advertencias:
             agregar("amarillo", f"{r.datos.nombre}: {aviso.mensaje}", r.datos.id)
 
-    ayer = corte - timedelta(days=1)
-    if obra.fecha_inicio <= ayer <= obra.fecha_fin and cierre_de(sesion, obra.id, ayer) is None:
-        agregar("amarillo", f"No se cerró el día {ayer.strftime('%d/%m/%Y')}.")
     return alertas
 
 

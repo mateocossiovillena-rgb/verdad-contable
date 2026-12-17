@@ -10,13 +10,16 @@ Idioma de la interfaz y de la documentación: español. Moneda por defecto: Bs (
 
 ## Módulos
 
-### MVP (v1)
-1. **Línea de tiempo y avance**: proyecto → partidas/fases (WBS) con fechas, presupuesto y % de avance físico.
-   Hitos. El avance físico se registra de forma simple (ej. "muro del 2do piso al 60%").
-2. **Registro contable "gasté vs. debería"**: registro rápido de gastos diarios (materiales, mano de obra,
-   subcontratos, caja chica, transporte), asignados a una partida, con foto del comprobante opcional
-   (en obra muchos gastos no tienen factura). Cierre diario: total gastado hoy y acumulado por obra.
-   Alerta temprana cuando el gasto o el atraso se desvían.
+### MVP (v1) — app chica a propósito (se achicó el 2026-12-17)
+Solo tres cosas:
+1. **Planificar**: obra → fases → actividades con duración, predecesoras (ruta crítica, Gantt) y su costo
+   previsto (mano de obra y materiales). Cada actividad es una partida: ahí caen gastos y avance.
+2. **Registrar**: gastos como **cantidad × precio unitario** (el total sale solo), con tipo, partida, foto y
+   factura sí/no; también **desde Excel** (plantilla → vista previa → guardar, sin duplicar si se sube dos
+   veces). Avance físico en % por partida. Cola sin señal en el celular.
+3. **Curva de avance vs. gasto** (curva S: planificado / ganado / gastado) con índices EVM y semáforo.
+No volver a agregar hitos, cierre del día, pantalla de alertas, estimación desde plano ni lo del Kit TCM
+(este último vive solo en la rama `kit-tcm`) salvo que el usuario lo pida.
 
 ### Versión 2 (no construir todavía)
 3. **Súper de insumos / marketplace** (hoy existe la lista de precios propia de cada dueño, `Insumo`): ferreterías y proveedores locales publican y actualizan sus propios
@@ -52,65 +55,31 @@ FastAPI + SQLAlchemy/Alembic + PostgreSQL (SQLite en local) · React + TypeScrip
 Ver docs/plan-mvp.md. Python 3.12 en local y en producción.
 
 ## Estado
-- [x] Fase 0: análisis funcional de la referencia → docs/analisis-referencia.md
-- [x] Fase 1: plan del MVP, stack y modelo de datos → docs/plan-mvp.md
-- [ ] Fase 2: construir MVP (en curso)
-  - [x] Backend: cálculos EVM, modelos, migración inicial, API, datos demo, 36 tests (`backend/`)
-  - [x] Frontend base: api, cola sin señal, sesión, UI, Marco, Curva, Ingresar/Registro, Obras, Hoy/Cierre
-  - [x] App.tsx (rutas), main.tsx (+ registro de sw.js), index.css; npm install + build
-  - [x] Cronograma: obra (cliente, moneda Bs/USD, presupuesto total), fases, actividades con predecesoras,
-        Gantt por fase con marca de hoy (FormObra, DetalleObra, `calculos/cronograma.py`, 51 tests)
-  - [x] Rediseño según `guia-diseno-frontend.md`: íconos SVG propios (`componentes/iconos.tsx`), componentes
-        base en `ui.tsx` (Pildora, Metrica, Pestanas, Interruptor, OpcionGrande, avisos), cabecera blanca,
-        menú Obras · Alertas · Cuenta (Equipo fuera del menú)
-  - [x] Pantallas NuevoGasto, NuevoAvance, Partidas+hitos, Gastos (filtros, Excel, anular), Alertas, Cuenta;
-        DetalleObra con pestañas Resumen (frase, métricas, curva S, índices) y Cronograma
-  - [ ] Revisar el rediseño en celular real (al sol, con señal débil)
-  - [x] Mano de obra (por día o por la actividad) y materiales por actividad, con costos por fase y obra
-  - [ ] Próximos: equipo, comparar con presupuesto → docs/plan-mvp.md §7 (ruta crítica ya está)
-  - [ ] Estimación desde plano CAD/BIM + formulario → pasos del proyecto y ruta crítica (propuesta)
-        → docs/plan-estimacion-planos.md (orden: C0 ruta crítica → E0 → E1…)
-    - [x] Subir plano DXF (CAD) o IFC (BIM) y confirmar capas/unidades, plantas, formulario (solo CAD) y
-          cantidades editables. Lectores propios sin librerías externas (licencias): `calculos/plano_dxf.py`,
-          `medicion_plano.py`, `plano_ifc.py`, `computos.py`; servicio `app/planos.py`; API
-          `rutas/estimaciones.py`; pantalla `EstimarObra` (botón en Cronograma); 84 tests.
-    - [x] Ruta crítica (holguras, Gantt en rojo) y paso "Cronograma": catálogo base ilustrativo
-          (`calculos/catalogo.py`), generador `calculos/estimacion.py` (secuencia por piso, cuadrillas
-          compartidas, sugerencia de cuadrilla), vista previa y "Crear cronograma" (agregar o reemplazar).
-    - [ ] Siguiente: calibrar el catálogo con constructores y hacerlo editable por dueño; probar con un plano
-          real; enlaces CC; feriados de Bolivia.
-  - [x] Preparación de la demo: pantalla Equipo (Cuenta → Equipo: crear encargado, PIN, obras, quitar acceso),
-        límite de intentos de ingreso (5 por cuenta / 20 por IP en 15 min, en memoria), `CLAVE_SECRETA`
-        obligatoria con `ENTORNO=produccion`, datos demo con cronograma y ruta crítica, guion en
-        `docs/guion-demo.md`; 111 tests. Entorno local: `backend/.venv` (`pip install -r requirements-dev.txt`).
-  - [x] Cronograma unido al EVM: cada actividad crea y mantiene su partida (fechas → PV, costo → BAC), así el
-        plano → cronograma → gastos/avance → semáforo es un solo flujo (docs/plan-mvp.md §7.3); 119 tests.
-        Bases con cronograma anterior: `python -m app.sincronizar` una vez tras `alembic upgrade head`.
-  - [x] Duración de actividades en días, semanas (por defecto) o meses: se guarda cantidad + unidad y el backend
-        la convierte a `duracion_dias` (semana = 7, mes = 30, hacia arriba) con `cronograma.a_dias`; 125 tests.
-  - [x] "Gastos generales" como costo indirecto (nivel de esfuerzo: EV = PV, fechas de la obra si no tiene
-        propias): sin alertas de fechas ni avance y sin atrasar a la obra; íconos PNG 192/512;
-        `python -m app.cambiar_clave` para dar clave temporal a un dueño; 131 tests.
-  - [x] Lista de precios de insumos (pantalla "Precios", menú inferior): el dueño agrega, cambia, quita o pega
-        desde Excel (Nombre, Unidad, Precio, Dónde se compra); el encargado la consulta. Al registrar un gasto se
-        elige el insumo y se pone la cantidad (monto = cantidad × precio pagado, opción de guardar el precio nuevo);
-        los materiales del cronograma la sugieren al escribir. Gastos corregibles mientras el día está abierto
-        (dueño: todos; encargado: los suyos), con `editado_en`. La cola sin señal también guarda si el servidor
-        responde 5xx. Textos de la interfaz con palabras de obra (trabajo, etapa, fecha clave, ritmo,
-        rendimiento de la plata) en vez de partida/fase/hito/SPI/CPI; 139 tests.
-  - [ ] Prueba en celular real (antes de pasar el link a constructores)
-  - [x] Dockerfile, CI (GitHub Actions: lint, tests, migraciones en PostgreSQL, build), README,
-        `render.yaml` (Railway tenía cerradas las cuentas nuevas); Python 3.12. Plan de publicación y cobro acordado: fotos a R2, respaldos, Brevo, cobros por QR.
-  - [x] Publicada en Render con el Blueprint (2026-10-30): https://verdad-contable.onrender.com,
-        `/api/salud` responde ok. Ver "Publicación" abajo.
+- [x] MVP construido y publicado en Render (2026-10-30; hoy suspendido a propósito hasta que la empresa la use).
+- [x] 2026-12-17 se achicó: fuera estimación desde plano (DXF/IFC, catálogo), hitos, cierre del día y pantalla
+      de Alertas (el semáforo queda en el Resumen y en la tarjeta de cada obra). Gasto = cantidad × precio
+      unitario (`Gasto.cantidad`, `unidad`, `precio_unitario`; los gastos viejos solo tienen `monto`).
+      Gastos por Excel en `app/gastos_excel.py` (plantilla, lectura, exportación con las mismas columnas),
+      rutas `GET /obras/{id}/gastos/plantilla.xlsx` y `POST /obras/{id}/gastos/importar`, pantalla
+      `ImportarGastos`. Migración `d7f2b9c40e15`. 93 tests.
+- [x] Lista de precios de insumos (pantalla "Precios", `Insumo`, `rutas/insumos.py`): el dueño agrega, cambia,
+      quita o pega desde Excel (Nombre, Unidad, Precio, Dónde se compra); el encargado la consulta. Al registrar
+      un gasto se elige el insumo (llena unidad, precio y tipo; `Gasto.insumo_id`) y se puede guardar el precio
+      pagado como nuevo. El cronograma sugiere la lista al escribir materiales. Gastos corregibles
+      (`PUT /gastos/{id}`; dueño: todos, encargado: los suyos; `editado_en`/`editado_por`). La cola sin señal
+      también guarda si el servidor responde 5xx. Interfaz con palabras de obra (trabajo, etapa, ritmo,
+      rendimiento de la plata) en vez de partida/fase/SPI/CPI. Migración `c5a1d9e7f302`. 100 tests.
+- [ ] Prueba en celular real (al sol, con señal débil) antes de pasar el link a constructores.
 - [ ] Fase 3: piloto con 2 constructores → docs/piloto.md
+- Entorno local: `backend/.venv` (`pip install -r requirements-dev.txt`), `iniciar.bat`; demo con
+  `python -m app.datos_demo` (demo@verdadcontable.bo / demo1234 · encargado 70000000 / PIN 123456).
 
 ## Publicación (Render)
 - Blueprint `render.yaml`: servicio web `verdad-contable` (Docker, Starter, Virginia) + Postgres
-  `verdad-contable-db` (basic-256mb, PG 17) + disco de 1 GB en `/data` (fotos y planos). ~US$13–14/mes.
+  `verdad-contable-db` (basic-256mb, PG 17) + disco de 1 GB en `/data` (fotos). ~US$13–14/mes.
 - Se publica solo al hacer push a `main` si pasa GitHub Actions (`autoDeployTrigger: checksPass`).
 - Variables: `DATABASE_URL` (de la base), `CLAVE_SECRETA` (generada por Render), `ENTORNO=produccion`,
-  `CARPETA_FOTOS`, `CARPETA_PLANOS`.
+  `CARPETA_FOTOS`.
 - Soporte: clave temporal de un dueño → Render → Shell → `python -m app.cambiar_clave correo`.
 - La API key de Render **nunca** va en el repo ni en este archivo; se usa como variable de entorno
   `RENDER_API_KEY` fuera del proyecto.

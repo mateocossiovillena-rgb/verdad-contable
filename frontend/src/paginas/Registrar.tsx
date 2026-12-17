@@ -130,15 +130,22 @@ export function CorregirGasto() {
   return <FormGasto obraId={obraId!} gasto={gasto.data} />;
 }
 
+const UNIDADES = ["unidad", "bolsa", "m³", "m²", "m", "kg", "barra", "jornal", "día", "viaje", "global"];
+
+/** Gasto = cantidad × precio unitario. Se puede elegir de la lista de precios para no escribir todo. */
 function FormGasto({ obraId, gasto }: { obraId: string; gasto?: Gasto }) {
   const navegar = useNavigate();
   const cliente = useQueryClient();
   const { usuario } = useSesion();
+  const esDueno = usuario?.rol === "dueno";
   const obra = useObra(obraId);
   const partidas = usePartidas(obraId);
   const insumos = useInsumos();
   const moneda = obra.data?.moneda ?? "Bs";
-  const [monto, setMonto] = useState(aCampo(gasto?.monto));
+  // Los gastos viejos solo tienen el total: se corrigen como 1 × total.
+  const [cant, setCant] = useState(gasto ? aCampo(gasto.cantidad ?? 1) : "1");
+  const [unidad, setUnidad] = useState(gasto?.unidad ?? "");
+  const [precio, setPrecio] = useState(gasto ? aCampo(gasto.precio_unitario ?? gasto.monto) : "");
   const [tipo, setTipo] = useState<TipoGasto>(gasto?.tipo ?? "material");
   const [partidaId, setPartidaId] = useState<number | null>(() => (gasto ? gasto.partida_id : ultimaPartida(obraId)));
   const [descripcion, setDescripcion] = useState(gasto?.descripcion ?? "");
@@ -148,74 +155,65 @@ function FormGasto({ obraId, gasto }: { obraId: string; gasto?: Gasto }) {
   const [dia, setDia] = useState(gasto?.fecha ?? hoyISO());
   const [error, setError] = useState<unknown>(null);
   const [enviando, setEnviando] = useState(false);
-  // Gasto desde la lista de precios: insumo, cantidad y precio pagado.
   const [insumoId, setInsumoId] = useState<number | null>(gasto?.insumo_id ?? null);
-  const [cantidad, setCantidad] = useState(aCampo(gasto?.cantidad));
-  const [precio, setPrecio] = useState(aCampo(gasto?.precio_unitario));
   const [guardarPrecio, setGuardarPrecio] = useState(true);
   const [busqueda, setBusqueda] = useState("");
 
   const listaInsumos = insumos.data ?? [];
   const insumo = listaInsumos.find((i) => i.id === insumoId) ?? null;
-  const conInsumo = insumoId !== null;
-  const nCantidad = Number(leerMonto(cantidad) ?? 0) || 0;
-  const nPrecio = Number(leerMonto(precio) ?? 0) || 0;
-  const valor = conInsumo ? redondear(nCantidad * nPrecio) : Number(leerMonto(monto) ?? 0) || 0;
-  const precioCambio = insumo !== null && precio !== "" && nPrecio !== insumo.precio;
+  const nombreInsumo = insumo?.nombre ?? (insumoId !== null ? gasto?.insumo_nombre : "") ?? "";
+  const cantidadNum = Number(leerMonto(cant) ?? 0) || 0;
+  const precioNum = Number(leerMonto(precio) ?? 0) || 0;
+  const valor = redondear(cantidadNum * precioNum);
+  const precioCambio = insumo !== null && precio !== "" && precioNum !== insumo.precio;
 
   const lista = partidas.data ?? [];
   // Si el trabajo recordado ya no existe se registra en gastos generales.
   const partidaValida = lista.some((p) => p.id === partidaId) ? partidaId : null;
   const encontrados = filtrarInsumos(listaInsumos, busqueda).slice(0, busqueda ? 8 : 5);
+  const simbolo = moneda === "USD" ? "$us" : "Bs";
 
   function elegirInsumo(i: Insumo) {
     setInsumoId(i.id);
+    setUnidad(i.unidad);
     setPrecio(aCampo(i.precio));
-    setCantidad("");
-    setBusqueda("");
     setTipo(i.tipo);
-  }
-
-  function dejarInsumo() {
-    setInsumoId(null);
-    setCantidad("");
-    setPrecio("");
+    setBusqueda("");
   }
 
   async function enviar(e: FormEvent) {
     e.preventDefault();
-    if (conInsumo && nCantidad <= 0) {
+    if (cantidadNum <= 0) {
       setError(new Error("Escribe la cantidad"));
       return;
     }
-    if (valor <= 0) {
-      setError(new Error(conInsumo ? "Escribe el precio" : "Escribe el monto del gasto"));
+    if (precioNum <= 0) {
+      setError(new Error("Escribe el precio unitario"));
       return;
     }
     setEnviando(true);
     setError(null);
-    const nombreInsumo = insumo?.nombre ?? gasto?.insumo_nombre ?? "";
-    const unidad = insumo?.unidad ?? gasto?.insumo_unidad ?? "";
-    const detalle = conInsumo ? `${nombreInsumo} · ${cantidad} ${unidad}`.trim() : "";
     const cuerpo = {
       fecha: dia,
-      monto: conInsumo ? null : leerMonto(monto),
+      cantidad: leerMonto(cant),
+      unidad: unidad.trim(),
+      precio_unitario: leerMonto(precio),
       tipo,
       partida_id: partidaValida,
-      descripcion: descripcion.trim() || detalle,
+      descripcion: descripcion.trim() || nombreInsumo,
       con_factura: conFactura,
       foto_base64: foto,
       insumo_id: insumoId,
-      cantidad: conInsumo ? leerMonto(cantidad) : null,
-      precio_unitario: conInsumo ? leerMonto(precio) : null,
-      actualizar_precio: conInsumo && precioCambio && guardarPrecio && usuario?.rol === "dueno",
+      actualizar_precio: precioCambio && guardarPrecio && esDueno,
     };
     try {
       if (gasto) {
         await api(`/api/gastos/${gasto.id}`, "PUT", { ...cuerpo, quitar_foto: quitarFoto });
         avisar(`Gasto corregido · ${dinero(valor, moneda)}`);
       } else {
-        const texto = `${TIPOS_GASTO[tipo]} ${dinero(valor, moneda)}${cuerpo.descripcion ? ` · ${cuerpo.descripcion}` : ""}`;
+        const texto = `${TIPOS_GASTO[tipo]} ${cant} ${unidad} × ${dinero(precioNum, moneda)} = ${dinero(valor, moneda)}${
+          cuerpo.descripcion ? ` · ${cuerpo.descripcion}` : ""
+        }`;
         const resultado = await registrar(`/api/obras/${obraId}/gastos`, cuerpo, texto);
         avisar(resultado === "enviado" ? `Gasto guardado · ${dinero(valor, moneda)}` : "Guardado en el celular · se enviará solo");
       }
@@ -232,117 +230,115 @@ function FormGasto({ obraId, gasto }: { obraId: string; gasto?: Gasto }) {
     }
   }
 
-  const simbolo = moneda === "USD" ? "$us" : "Bs";
-
   return (
     <Marco titulo={gasto ? "Corregir gasto" : "Nuevo gasto"} volver={`/obras/${obraId}/hoy`}>
       <form onSubmit={enviar} className="space-y-4">
-        {gasto?.editado_en && (
-          <p className="text-sm text-stone-600">Ya se corrigió antes, el {fecha(gasto.editado_en)}.</p>
-        )}
+        {gasto?.editado_en && <p className="text-sm text-stone-600">Ya se corrigió antes, el {fecha(gasto.editado_en)}.</p>}
         <Tarjeta className="space-y-4">
-          {conInsumo ? (
-            <div className="space-y-3">
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <span className="block text-sm font-medium text-stone-800">De la lista de precios</span>
-                  <span className="block truncate text-lg font-semibold text-stone-900">
-                    {insumo?.nombre ?? gasto?.insumo_nombre ?? "Insumo quitado de la lista"}
-                  </span>
-                </div>
-                <Boton type="button" variante="fantasma" onClick={dejarInsumo}>
-                  <IconoCerrar tamano={18} />
-                  Cambiar
-                </Boton>
+          {insumoId !== null ? (
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <span className="block text-sm font-medium text-stone-800">De la lista de precios</span>
+                <span className="block truncate text-lg font-semibold text-stone-900">{nombreInsumo || "Insumo quitado de la lista"}</span>
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <Campo etiqueta={`Cantidad${insumo?.unidad || gasto?.insumo_unidad ? ` (${insumo?.unidad || gasto?.insumo_unidad})` : ""}`}>
-                  <Entrada
-                    inputMode="decimal"
-                    value={cantidad}
-                    onChange={(e) => setCantidad(e.target.value)}
-                    placeholder="0"
-                    autoFocus={!gasto}
-                    className="text-2xl font-semibold tabular-nums"
-                  />
-                </Campo>
-                <Campo etiqueta={`Precio pagado (${simbolo})`}>
-                  <Entrada
-                    inputMode="decimal"
-                    value={precio}
-                    onChange={(e) => setPrecio(e.target.value)}
-                    placeholder="0,00"
-                    className="text-2xl font-semibold tabular-nums"
-                  />
-                </Campo>
-              </div>
-              <div className="flex items-baseline justify-between rounded-xl bg-stone-100 px-3 py-2">
-                <span className="text-sm text-stone-700">Total</span>
-                <span className="text-2xl font-semibold tabular-nums text-stone-900">{dinero(valor, moneda)}</span>
-              </div>
-              {precioCambio && usuario?.rol === "dueno" && (
-                <Interruptor
-                  etiqueta={`Guardar ${dinero(nPrecio, moneda)} como nuevo precio (antes ${dinero(insumo!.precio, moneda)})`}
-                  activo={guardarPrecio}
-                  cambiar={setGuardarPrecio}
-                />
-              )}
+              <Boton type="button" variante="fantasma" onClick={() => setInsumoId(null)}>
+                <IconoCerrar tamano={18} />
+                Cambiar
+              </Boton>
             </div>
           ) : (
-            <>
-              <label className="block">
-                <span className="mb-1.5 block text-sm font-medium text-stone-800">¿Cuánto pagaste?</span>
-                <div className="flex items-center rounded-xl border border-stone-300 bg-white focus-within:border-marca-500 focus-within:ring-2 focus-within:ring-marca-500/30">
-                  <span className="pl-4 text-2xl font-semibold text-stone-500">{simbolo}</span>
+            listaInsumos.length > 0 && (
+              <div className="space-y-2">
+                <span className="block text-sm font-medium text-stone-800">Elige de la lista de precios</span>
+                <label className="flex items-center gap-2 rounded-xl border border-stone-300 bg-white px-3">
+                  <IconoBuscar className="text-stone-500" />
                   <input
-                    inputMode="decimal"
-                    value={monto}
-                    onChange={(e) => setMonto(e.target.value)}
-                    placeholder="0,00"
-                    autoFocus={!gasto}
-                    className="min-h-16 w-full rounded-xl bg-transparent px-3 text-3xl font-semibold tabular-nums text-stone-900 placeholder:text-stone-300 focus:outline-none"
-                    aria-label="Monto pagado"
+                    value={busqueda}
+                    onChange={(e) => setBusqueda(e.target.value)}
+                    placeholder="Cemento, fierro, albañil…"
+                    className="min-h-12 w-full bg-transparent focus:outline-none"
+                    aria-label="Buscar en la lista de precios"
                   />
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  {encontrados.map((i) => (
+                    <button
+                      key={i.id}
+                      type="button"
+                      onClick={() => elegirInsumo(i)}
+                      className="min-h-11 rounded-full border border-stone-300 bg-white px-3 text-sm text-stone-800 hover:bg-stone-50 active:scale-[0.98]"
+                    >
+                      {i.nombre} · <span className="tabular-nums">{dinero(i.precio, moneda)}</span>
+                      {i.unidad && ` / ${i.unidad}`}
+                    </button>
+                  ))}
                 </div>
-              </label>
-              {listaInsumos.length > 0 && (
-                <div className="space-y-2">
-                  <span className="block text-sm font-medium text-stone-800">O elige de la lista de precios</span>
-                  <label className="flex items-center gap-2 rounded-xl border border-stone-300 bg-white px-3">
-                    <IconoBuscar className="text-stone-500" />
-                    <input
-                      value={busqueda}
-                      onChange={(e) => setBusqueda(e.target.value)}
-                      placeholder="Cemento, fierro, albañil…"
-                      className="min-h-12 w-full bg-transparent focus:outline-none"
-                      aria-label="Buscar en la lista de precios"
-                    />
-                  </label>
-                  <div className="flex flex-wrap gap-2">
-                    {encontrados.map((i) => (
-                      <button
-                        key={i.id}
-                        type="button"
-                        onClick={() => elegirInsumo(i)}
-                        className="min-h-11 rounded-full border border-stone-300 bg-white px-3 text-sm text-stone-800 hover:bg-stone-50 active:scale-[0.98]"
-                      >
-                        {i.nombre} · <span className="tabular-nums">{dinero(i.precio, moneda)}</span>
-                        {i.unidad && ` / ${i.unidad}`}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-              {insumos.data && listaInsumos.length === 0 && usuario?.rol === "dueno" && (
-                <p className="text-sm text-stone-600">
-                  ¿Compras lo mismo seguido?{" "}
-                  <Link to="/insumos" className="font-medium text-stone-900 underline">
-                    Carga tus precios
-                  </Link>{" "}
-                  y aquí solo pondrás la cantidad.
-                </p>
-              )}
-            </>
+                <p className="text-xs text-stone-600">O escribe cantidad y precio abajo.</p>
+              </div>
+            )
+          )}
+          {insumos.data && listaInsumos.length === 0 && esDueno && !gasto && (
+            <p className="text-sm text-stone-600">
+              ¿Compras lo mismo seguido?{" "}
+              <Link to="/insumos" className="font-medium text-stone-900 underline">
+                Carga tus precios
+              </Link>{" "}
+              y aquí solo pondrás la cantidad.
+            </p>
+          )}
+
+          <div className="grid grid-cols-2 gap-3">
+            <Campo etiqueta="Cantidad">
+              <Entrada
+                inputMode="decimal"
+                value={cant}
+                onChange={(e) => setCant(e.target.value)}
+                onFocus={(e) => e.target.select()}
+                className="text-lg tabular-nums"
+                autoFocus={!gasto}
+              />
+            </Campo>
+            <Campo etiqueta="Unidad">
+              <Entrada
+                value={unidad}
+                onChange={(e) => setUnidad(e.target.value)}
+                placeholder="bolsa, m³, jornal…"
+                maxLength={20}
+                list="unidades-gasto"
+              />
+              <datalist id="unidades-gasto">
+                {UNIDADES.map((u) => (
+                  <option key={u} value={u} />
+                ))}
+              </datalist>
+            </Campo>
+          </div>
+          <label className="block">
+            <span className="mb-1.5 block text-sm font-medium text-stone-800">Precio por unidad</span>
+            <div className="flex items-center rounded-xl border border-stone-300 bg-white focus-within:border-marca-500 focus-within:ring-2 focus-within:ring-marca-500/30">
+              <span className="pl-4 text-xl font-semibold text-stone-500">{simbolo}</span>
+              <input
+                inputMode="decimal"
+                value={precio}
+                onChange={(e) => setPrecio(e.target.value)}
+                placeholder="0,00"
+                className="min-h-14 w-full rounded-xl bg-transparent px-3 text-2xl font-semibold tabular-nums text-stone-900 placeholder:text-stone-300 focus:outline-none"
+                aria-label="Precio por unidad"
+              />
+            </div>
+          </label>
+          <div className="flex items-baseline justify-between rounded-xl bg-stone-100 px-4 py-3">
+            <span className="text-sm font-medium text-stone-700">Total</span>
+            <span className="text-3xl font-semibold tabular-nums text-stone-900" aria-live="polite">
+              {dinero(valor, moneda)}
+            </span>
+          </div>
+          {precioCambio && esDueno && (
+            <Interruptor
+              etiqueta={`Guardar ${dinero(precioNum, moneda)} como nuevo precio (antes ${dinero(insumo!.precio, moneda)})`}
+              activo={guardarPrecio}
+              cambiar={setGuardarPrecio}
+            />
           )}
 
           <fieldset>
@@ -360,10 +356,7 @@ function FormGasto({ obraId, gasto }: { obraId: string; gasto?: Gasto }) {
             {partidas.isLoading ? (
               <div className="h-12 animate-pulse rounded-xl bg-stone-100" />
             ) : (
-              <Selector
-                value={partidaValida ?? ""}
-                onChange={(e) => setPartidaId(e.target.value ? Number(e.target.value) : null)}
-              >
+              <Selector value={partidaValida ?? ""} onChange={(e) => setPartidaId(e.target.value ? Number(e.target.value) : null)}>
                 {!lista.some((p) => p.es_generales) && <option value="">Gastos generales</option>}
                 {lista.map((p) => (
                   <option key={p.id} value={p.es_generales ? "" : p.id}>
@@ -381,7 +374,7 @@ function FormGasto({ obraId, gasto }: { obraId: string; gasto?: Gasto }) {
             <AreaTexto
               value={descripcion}
               onChange={(e) => setDescripcion(e.target.value)}
-              placeholder={conInsumo ? "Se anota sola con el insumo y la cantidad" : "Cemento, 10 bolsas"}
+              placeholder={insumoId !== null ? "Si la dejas vacía se anota el insumo" : "Cemento para la losa"}
             />
           </Campo>
           <Interruptor etiqueta="Tiene factura" activo={conFactura} cambiar={setConFactura} />

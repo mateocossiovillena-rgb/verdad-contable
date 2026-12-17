@@ -1,33 +1,35 @@
-"""Lo que se registra en obra: gastos, avances y cierres del día."""
+"""Lo que se registra en obra: gastos (también desde Excel) y avances."""
 
+import base64
+import binascii
 from datetime import date
-from io import BytesIO
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Response, status
 from fastapi.responses import FileResponse, StreamingResponse
-from openpyxl import Workbook
-from openpyxl.styles import Font
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import config, servicios
+from app import config, gastos_excel, servicios
 from app.db import obtener_sesion
 from app.esquemas import (
     Anulacion,
     AvanceEntrada,
     AvanceSalida,
-    CierreEntrada,
     Dia,
+    FilaImportada,
     GastoEdicion,
     GastoEntrada,
     GastoSalida,
+    ImportarGastosEntrada,
+    ResultadoImportacion,
     TipoGasto,
 )
-from app.modelos import ROL_DUENO, TIPOS_GASTO, Avance, CierreDia, Gasto, Insumo, Partida, Usuario, ahora
+from app.modelos import ROL_DUENO, Avance, Gasto, Insumo, Partida, Usuario, ahora
 from app.rutas.insumos import insumo_visible
 from app.seguridad import obra_propia, obra_visible, partida_visible, solo_dueno, usuario_actual
 
 rutas = APIRouter(prefix="/api", tags=["registros"])
+TIPO_XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
 def _gasto_salida(sesion: Session, gasto: Gasto) -> GastoSalida:
@@ -54,7 +56,6 @@ def registrar_gasto(
             response.status_code = status.HTTP_200_OK
             return _gasto_salida(sesion, repetido)
     fecha = _fecha_valida(datos.fecha)
-    servicios.exigir_dia_abierto(sesion, obra_id, fecha)
     partida = _partida_del_gasto(sesion, obra, datos.partida_id)
     insumo = _insumo_del_gasto(sesion, usuario, datos)
     gasto = Gasto(
@@ -62,6 +63,9 @@ def registrar_gasto(
         partida_id=partida.id,
         fecha=fecha,
         monto=datos.monto,
+        cantidad=datos.cantidad,
+        unidad=datos.unidad.strip(),
+        precio_unitario=datos.precio_unitario,
         tipo=datos.tipo,
         descripcion=datos.descripcion.strip(),
         con_factura=datos.con_factura,
@@ -69,8 +73,6 @@ def registrar_gasto(
         usuario_id=usuario.id,
         id_cliente=datos.id_cliente,
         insumo_id=insumo.id if insumo else None,
-        cantidad=datos.cantidad if insumo else None,
-        precio_unitario=datos.precio_unitario if insumo else None,
     )
     sesion.add(gasto)
     sesion.commit()
@@ -132,19 +134,18 @@ def corregir_gasto(
         raise HTTPException(status.HTTP_409_CONFLICT, "El gasto está anulado; no se puede corregir")
     obra = obra_visible(sesion, usuario, gasto.obra_id)
     fecha = _fecha_valida(datos.fecha or gasto.fecha)
-    servicios.exigir_dia_abierto(sesion, gasto.obra_id, gasto.fecha)
-    servicios.exigir_dia_abierto(sesion, gasto.obra_id, fecha)
     partida = _partida_del_gasto(sesion, obra, datos.partida_id)
     insumo = _insumo_del_gasto(sesion, usuario, datos)
     gasto.fecha = fecha
     gasto.partida_id = partida.id
     gasto.monto = datos.monto
+    gasto.cantidad = datos.cantidad
+    gasto.unidad = datos.unidad.strip()
+    gasto.precio_unitario = datos.precio_unitario
     gasto.tipo = datos.tipo
     gasto.descripcion = datos.descripcion.strip()
     gasto.con_factura = datos.con_factura
     gasto.insumo_id = insumo.id if insumo else None
-    gasto.cantidad = datos.cantidad if insumo else None
-    gasto.precio_unitario = datos.precio_unitario if insumo else None
     if datos.foto_base64:
         gasto.foto = servicios.guardar_foto(datos.foto_base64)
     elif datos.quitar_foto:
@@ -213,41 +214,104 @@ def exportar_gastos(
     gastos = servicios.gastos_con_nombres(
         sesion, _filtrar_gastos(sesion, obra_id, desde, hasta, partida_id, tipo, sin_factura, False)
     )
-    libro = Workbook()
-    hoja = libro.active
-    hoja.title = "Gastos"
-    encabezados = ["Fecha", "Trabajo", "Tipo", "Descripción", f"Monto ({obra.moneda})", "Con factura", "Registró"]
-    hoja.append(encabezados)
-    for celda in hoja[1]:
-        celda.font = Font(bold=True)
-    for g in gastos:
-        hoja.append(
-            [
-                g["fecha"],
-                g["partida_nombre"],
-                TIPOS_GASTO.get(g["tipo"], g["tipo"]),
-                g["descripcion"],
-                float(g["monto"]),
-                "Sí" if g["con_factura"] else "No",
-                g["usuario_nombre"],
-            ]
-        )
-        hoja.cell(row=hoja.max_row, column=1).number_format = "DD/MM/YYYY"
-        hoja.cell(row=hoja.max_row, column=5).number_format = "#,##0.00"
-    fila_total = hoja.max_row + 1
-    hoja.cell(row=fila_total, column=4, value="TOTAL").font = Font(bold=True)
-    if gastos:
-        hoja.cell(row=fila_total, column=5, value=f"=SUM(E2:E{fila_total - 1})").number_format = "#,##0.00"
-    for columna, ancho in zip("ABCDEFG", (12, 28, 14, 40, 14, 12, 20), strict=True):
-        hoja.column_dimensions[columna].width = ancho
-    archivo = BytesIO()
-    libro.save(archivo)
-    archivo.seek(0)
+    archivo = gastos_excel.exportar(gastos, obra.moneda)
     nombre = f"gastos-obra-{obra.id}-{servicios.hoy().isoformat()}.xlsx"
+    return _descarga(archivo, nombre)
+
+
+def _descarga(archivo, nombre: str) -> StreamingResponse:
     return StreamingResponse(
         archivo,
-        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        media_type=TIPO_XLSX,
         headers={"Content-Disposition": f'attachment; filename="{nombre}"'},
+    )
+
+
+@rutas.get("/obras/{obra_id}/gastos/plantilla.xlsx")
+def plantilla_gastos(obra_id: int, dueno: Usuario = Depends(solo_dueno), sesion: Session = Depends(obtener_sesion)):
+    obra = obra_propia(sesion, dueno, obra_id)
+    servicios.partida_generales(sesion, obra)
+    sesion.commit()
+    archivo = gastos_excel.plantilla(servicios.partidas_de_obra(sesion, obra_id), obra.moneda)
+    return _descarga(archivo, f"plantilla-gastos-obra-{obra.id}.xlsx")
+
+
+@rutas.post("/obras/{obra_id}/gastos/importar", response_model=ResultadoImportacion)
+def importar_gastos(
+    obra_id: int,
+    datos: ImportarGastosEntrada,
+    dueno: Usuario = Depends(solo_dueno),
+    sesion: Session = Depends(obtener_sesion),
+):
+    """Vista previa (confirmar=False) o guardado (confirmar=True) de los gastos de un Excel."""
+    obra = obra_propia(sesion, dueno, obra_id)
+    try:
+        contenido = base64.b64decode(datos.archivo_base64.split(",")[-1], validate=True)
+    except (binascii.Error, ValueError):
+        raise HTTPException(422, "El archivo no se pudo leer") from None
+    if len(contenido) > 5 * 1024 * 1024:
+        raise HTTPException(413, "El archivo pesa más de 5 MB")
+    generales = servicios.partida_generales(sesion, obra)
+    try:
+        filas = gastos_excel.leer(contenido, servicios.partidas_de_obra(sesion, obra_id), generales, servicios.hoy())
+    except gastos_excel.ArchivoInvalido as error:
+        raise HTTPException(422, str(error)) from None
+    if not filas:
+        raise HTTPException(422, "El archivo no tiene gastos (la primera fila son los títulos)")
+
+    ids = [f.id_cliente for f in filas]
+    existentes = set(sesion.scalars(select(Gasto.id_cliente).where(Gasto.id_cliente.in_(ids))))
+    for f in filas:
+        f.ya_importada = f.id_cliente in existentes
+    nuevas = [f for f in filas if not f.ya_importada]
+    con_errores = [f for f in nuevas if f.errores]
+
+    guardadas = 0
+    if datos.confirmar:
+        if con_errores:
+            raise HTTPException(422, f"Corrige las {len(con_errores)} fila(s) con errores y vuelve a subir el archivo")
+        for f in nuevas:
+            sesion.add(
+                Gasto(
+                    obra_id=obra_id,
+                    partida_id=f.partida.id,
+                    fecha=f.fecha,
+                    monto=f.monto,
+                    cantidad=f.cantidad,
+                    unidad=f.unidad,
+                    precio_unitario=f.precio_unitario,
+                    tipo=f.tipo,
+                    descripcion=f.descripcion,
+                    con_factura=f.con_factura,
+                    usuario_id=dueno.id,
+                    id_cliente=f.id_cliente,
+                )
+            )
+        guardadas = len(nuevas)
+    sesion.commit()
+    return ResultadoImportacion(
+        filas=[
+            FilaImportada(
+                fila=f.fila,
+                fecha=f.fecha,
+                partida_nombre=f.partida_nombre,
+                tipo=f.tipo,
+                descripcion=f.descripcion,
+                cantidad=None if f.cantidad is None else float(f.cantidad),
+                unidad=f.unidad,
+                precio_unitario=f.precio_unitario,
+                monto=f.monto,
+                con_factura=f.con_factura,
+                errores=f.errores,
+                ya_importada=f.ya_importada,
+            )
+            for f in filas
+        ],
+        nuevas=len(nuevas),
+        ya_importadas=len(filas) - len(nuevas),
+        con_errores=len(con_errores),
+        total=sum((f.monto or 0 for f in nuevas), start=0),
+        guardadas=guardadas,
     )
 
 
@@ -261,7 +325,6 @@ def anular_gasto(
     obra_propia(sesion, dueno, gasto.obra_id)
     if gasto.anulado:
         raise HTTPException(status.HTTP_409_CONFLICT, "El gasto ya estaba anulado")
-    servicios.exigir_dia_abierto(sesion, gasto.obra_id, gasto.fecha)
     gasto.anulado = True
     gasto.motivo_anulacion = datos.motivo.strip()
     gasto.anulado_por = dueno.id
@@ -319,7 +382,7 @@ def historial_avances(
     )
 
 
-# --- Día y cierres ---
+# --- Día ---
 
 
 @rutas.get("/obras/{obra_id}/dia", response_model=Dia)
@@ -338,55 +401,13 @@ def ver_dia(
             .order_by(Gasto.creado_en)
         )
     )
-    cierre = servicios.cierre_de(sesion, obra_id, fecha)
-    cerrado_por = sesion.get(Usuario, cierre.usuario_id).nombre if cierre else None
     return Dia(
         obra_id=obra_id,
         fecha=fecha,
         gastos=[GastoSalida.model_validate(g) for g in servicios.gastos_con_nombres(sesion, gastos)],
         total_dia=servicios.gastado_en(sesion, obra_id, fecha),
         acumulado=servicios.gastado_hasta(sesion, obra_id, fecha),
-        cerrado=cierre is not None,
-        cerrado_por=cerrado_por,
     )
-
-
-@rutas.post("/obras/{obra_id}/cierres", response_model=Dia, status_code=status.HTTP_201_CREATED)
-def cerrar_dia(
-    obra_id: int,
-    datos: CierreEntrada,
-    usuario: Usuario = Depends(usuario_actual),
-    sesion: Session = Depends(obtener_sesion),
-):
-    obra_visible(sesion, usuario, obra_id)
-    fecha = datos.fecha or servicios.hoy()
-    if fecha > servicios.hoy():
-        raise HTTPException(422, "No se puede cerrar un día futuro")
-    servicios.exigir_dia_abierto(sesion, obra_id, fecha)
-    sesion.add(
-        CierreDia(
-            obra_id=obra_id,
-            fecha=fecha,
-            total_dia=servicios.gastado_en(sesion, obra_id, fecha),
-            acumulado=servicios.gastado_hasta(sesion, obra_id, fecha),
-            usuario_id=usuario.id,
-        )
-    )
-    sesion.commit()
-    return ver_dia(obra_id, fecha, usuario, sesion)
-
-
-@rutas.delete("/obras/{obra_id}/cierres/{fecha}", status_code=status.HTTP_204_NO_CONTENT)
-def reabrir_dia(
-    obra_id: int, fecha: date, dueno: Usuario = Depends(solo_dueno), sesion: Session = Depends(obtener_sesion)
-):
-    obra_propia(sesion, dueno, obra_id)
-    cierre = servicios.cierre_de(sesion, obra_id, fecha)
-    if cierre is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Ese día no está cerrado")
-    sesion.delete(cierre)
-    sesion.commit()
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 # --- Fotos ---

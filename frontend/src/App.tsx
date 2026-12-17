@@ -5,16 +5,15 @@ import { ErrorApi } from "./api";
 import { ProveedorSesion, useSesion } from "./sesion";
 import { Ingresar, Registro } from "./paginas/Ingresar";
 import { Inicio, MisObras } from "./paginas/Obras";
-import { CierreDia, Hoy } from "./paginas/Hoy";
+import { Hoy } from "./paginas/Hoy";
 import { CorregirGasto, NuevoAvance, NuevoGasto } from "./paginas/Registrar";
 import { Insumos } from "./paginas/Insumos";
 import { DetalleObra } from "./paginas/DetalleObra";
 import { FormObra } from "./paginas/FormObra";
 import { Partidas } from "./paginas/Partidas";
 import { Gastos } from "./paginas/Gastos";
-import { Alertas } from "./paginas/Alertas";
 import { Cuenta } from "./paginas/Cuenta";
-import { EstimarObra } from "./paginas/EstimarObra";
+import { ImportarGastos } from "./paginas/ImportarGastos";
 import { Equipo } from "./paginas/Equipo";
 
 const cliente = new QueryClient({
@@ -56,7 +55,6 @@ export function App() {
             <Route path="/obras/:obraId/gasto/:gastoId" element={<ConSesion><CorregirGasto /></ConSesion>} />
             <Route path="/insumos" element={<ConSesion><Insumos /></ConSesion>} />
             <Route path="/obras/:obraId/avance" element={<ConSesion><NuevoAvance /></ConSesion>} />
-            <Route path="/obras/:obraId/cierre" element={<ConSesion><CierreDia /></ConSesion>} />
             <Route path="/cuenta" element={<ConSesion><Cuenta /></ConSesion>} />
 
             <Route path="/obras/nueva" element={<SoloDueno><FormObra /></SoloDueno>} />
@@ -64,8 +62,7 @@ export function App() {
             <Route path="/obras/:obraId/editar" element={<SoloDueno><FormObra /></SoloDueno>} />
             <Route path="/obras/:obraId/partidas" element={<SoloDueno><Partidas /></SoloDueno>} />
             <Route path="/obras/:obraId/gastos" element={<SoloDueno><Gastos /></SoloDueno>} />
-            <Route path="/obras/:obraId/estimar" element={<SoloDueno><EstimarObra /></SoloDueno>} />
-            <Route path="/alertas" element={<SoloDueno><Alertas /></SoloDueno>} />
+            <Route path="/obras/:obraId/gastos/importar" element={<SoloDueno><ImportarGastos /></SoloDueno>} />
             <Route path="/equipo" element={<SoloDueno><Equipo /></SoloDueno>} />
 
             <Route path="*" element={<Navigate to="/" replace />} />

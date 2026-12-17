@@ -1,7 +1,7 @@
 """lista de insumos con precios y corrección de gastos
 
 Revision ID: c5a1d9e7f302
-Revises: b3e9f41c7a20
+Revises: d7f2b9c40e15
 Create Date: 2026-12-16 17:00:00.000000
 
 """
@@ -13,7 +13,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "c5a1d9e7f302"
-down_revision: str | Sequence[str] | None = "b3e9f41c7a20"
+down_revision: str | Sequence[str] | None = "d7f2b9c40e15"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
@@ -39,8 +39,6 @@ def upgrade() -> None:
 
     with op.batch_alter_table("gasto", schema=None) as batch_op:
         batch_op.add_column(sa.Column("insumo_id", sa.Integer(), nullable=True))
-        batch_op.add_column(sa.Column("cantidad", sa.Numeric(precision=14, scale=3), nullable=True))
-        batch_op.add_column(sa.Column("precio_unitario", sa.Numeric(precision=14, scale=2), nullable=True))
         batch_op.add_column(sa.Column("editado_en", sa.DateTime(timezone=True), nullable=True))
         batch_op.add_column(sa.Column("editado_por", sa.Integer(), nullable=True))
         batch_op.create_foreign_key("fk_gasto_insumo", "insumo", ["insumo_id"], ["id"], ondelete="SET NULL")
@@ -54,8 +52,6 @@ def downgrade() -> None:
         batch_op.drop_constraint("fk_gasto_insumo", type_="foreignkey")
         batch_op.drop_column("editado_por")
         batch_op.drop_column("editado_en")
-        batch_op.drop_column("precio_unitario")
-        batch_op.drop_column("cantidad")
         batch_op.drop_column("insumo_id")
     with op.batch_alter_table("insumo", schema=None) as batch_op:
         batch_op.drop_index(batch_op.f("ix_insumo_dueno_id"))

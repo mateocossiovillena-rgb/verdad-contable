@@ -20,6 +20,8 @@ export const token = {
 
 const CAMPOS: Record<string, string> = {
   monto: "monto",
+  cantidad: "cantidad",
+  precio_unitario: "precio unitario",
   porcentaje: "porcentaje",
   correo: "correo",
   clave: "clave",
@@ -89,14 +91,4 @@ export async function descargar(ruta: string, nombre: string): Promise<void> {
   enlace.download = nombre;
   enlace.click();
   URL.revokeObjectURL(url);
-}
-
-/** Sube un archivo tal cual (sin base64): sirve para planos de varios MB. */
-export async function subirArchivo<T>(ruta: string, archivo: File): Promise<T> {
-  const respuesta = await pedir(ruta, {
-    method: "POST",
-    body: archivo,
-    headers: { "Content-Type": "application/octet-stream" },
-  });
-  return respuesta.json() as Promise<T>;
 }

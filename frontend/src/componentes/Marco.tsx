@@ -1,9 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, NavLink } from "react-router-dom";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "../api";
-import { useSesion } from "../sesion";
-import type { Alerta } from "../tipos";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   descartarPendiente,
   enviarPendientes,
@@ -12,7 +9,7 @@ import {
   reintentarPendiente,
   type Pendiente,
 } from "../cola";
-import { IconoAlerta, IconoAtras, IconoCampana, IconoCuenta, IconoInsumos, IconoObras, IconoSinSenal } from "./iconos";
+import { IconoAlerta, IconoAtras, IconoCuenta, IconoInsumos, IconoObras, IconoSinSenal } from "./iconos";
 import { Avisos } from "./ui";
 
 /** Estructura de cada pantalla: barra superior, contenido y menú inferior. */
@@ -58,15 +55,6 @@ export function Marco({
 }
 
 function MenuInferior() {
-  const { usuario } = useSesion();
-  const esDueno = usuario?.rol === "dueno";
-  const alertas = useQuery({
-    queryKey: ["alertas"],
-    queryFn: () => api<Alerta[]>("/api/alertas"),
-    enabled: esDueno,
-  });
-  const cantidad = alertas.data?.length ?? 0;
-
   const clase = ({ isActive }: { isActive: boolean }) =>
     `relative flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-xs font-medium transition ${
       isActive ? "text-marca-700" : "text-stone-600 hover:text-stone-900"
@@ -83,19 +71,6 @@ function MenuInferior() {
           <IconoInsumos tamano={22} />
           Precios
         </NavLink>
-        {esDueno && (
-          <NavLink to="/alertas" className={clase}>
-            <span className="relative">
-              <IconoCampana tamano={22} />
-              {cantidad > 0 && (
-                <span className="absolute -right-2.5 -top-1.5 min-w-[18px] rounded-full bg-red-600 px-1 text-center text-[11px] font-semibold leading-[18px] text-white tabular-nums">
-                  {cantidad > 99 ? "99+" : cantidad}
-                </span>
-              )}
-            </span>
-            Alertas
-          </NavLink>
-        )}
         <NavLink to="/cuenta" className={clase}>
           <IconoCuenta tamano={22} />
           Cuenta
