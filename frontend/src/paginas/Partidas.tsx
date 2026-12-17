@@ -34,7 +34,7 @@ export function Partidas() {
   const moneda = d?.obra.moneda ?? "Bs";
 
   return (
-    <Marco titulo={`Partidas · ${d?.obra.nombre ?? ""}`} volver={`/obras/${obraId}`} ancho>
+    <Marco titulo={`Trabajos · ${d?.obra.nombre ?? ""}`} volver={`/obras/${obraId}`} ancho>
       {datos.isLoading && <Cargando />}
       <MensajeError error={datos.error} reintentar={() => datos.refetch()} />
       {d && (
@@ -42,7 +42,7 @@ export function Partidas() {
           <div className="space-y-4 lg:col-span-2">
             {d.partidas.length === 0 ? (
               <Tarjeta>
-                <EstadoVacio icono={<IconoLadrillos tamano={28} />} texto="Todavía no hay partidas. Agrega la primera abajo." />
+                <EstadoVacio icono={<IconoLadrillos tamano={28} />} texto="Todavía no hay trabajos. Agrega el primero abajo." />
               </Tarjeta>
             ) : (
               <Tarjeta className="p-0">
@@ -126,7 +126,7 @@ function NuevaPartida({ obraId }: { obraId: string }) {
       }),
     onSuccess: () => {
       cliente.invalidateQueries();
-      avisar(`Partida «${datos.nombre}» agregada`);
+      avisar(`Trabajo «${datos.nombre}» agregado`);
       setDatos({ codigo: "", nombre: "", fase: "", presupuesto: "", fecha_inicio: "", fecha_fin: "" });
       setAbierto(false);
     },
@@ -151,7 +151,7 @@ function NuevaPartida({ obraId }: { obraId: string }) {
   return (
     <Tarjeta>
       <form onSubmit={enviar} className="space-y-3">
-        <h2 className="font-semibold text-stone-900">Nueva partida</h2>
+        <h2 className="font-semibold text-stone-900">Nuevo trabajo</h2>
         <div className="grid grid-cols-3 gap-3">
           <Campo etiqueta="Código">
             <Entrada value={datos.codigo} onChange={cambiar("codigo")} placeholder="02.01" />
@@ -163,7 +163,7 @@ function NuevaPartida({ obraId }: { obraId: string }) {
           </div>
         </div>
         <div className="grid grid-cols-2 gap-3">
-          <Campo etiqueta="Fase">
+          <Campo etiqueta="Etapa">
             <Entrada value={datos.fase} onChange={cambiar("fase")} placeholder="Obra gruesa" />
           </Campo>
           <Campo etiqueta="Presupuesto">
@@ -179,7 +179,7 @@ function NuevaPartida({ obraId }: { obraId: string }) {
         <MensajeError error={crear.error} />
         <div className="flex gap-2">
           <Boton type="submit" disabled={crear.isPending}>
-            {crear.isPending ? "Guardando…" : "Agregar partida"}
+            {crear.isPending ? "Guardando…" : "Agregar trabajo"}
           </Boton>
           <Boton type="button" variante="secundario" onClick={() => setAbierto(false)}>
             Cancelar

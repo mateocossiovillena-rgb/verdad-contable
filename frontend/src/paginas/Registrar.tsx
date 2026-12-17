@@ -1,13 +1,16 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "../api";
 import { registrar } from "../cola";
-import { bs, hoyISO, leerMonto } from "../formato";
+import { dinero, fecha, hoyISO, leerMonto } from "../formato";
 import { comprimirFoto } from "../fotos";
-import { TIPOS_GASTO, type Partida, type TipoGasto } from "../tipos";
+import { useSesion } from "../sesion";
+import { TIPOS_GASTO, type Gasto, type Insumo, type Partida, type TipoGasto } from "../tipos";
+import { useObra } from "./Hoy";
+import { filtrarInsumos, useInsumos } from "./Insumos";
 import { Marco } from "../componentes/Marco";
-import { IconoCamara, IconoCerrar, IconoLadrillos } from "../componentes/iconos";
+import { IconoBuscar, IconoCamara, IconoCerrar, IconoLadrillos } from "../componentes/iconos";
 import {
   AreaTexto,
   avisar,
@@ -101,33 +104,82 @@ function BarraGuardar({ children }: { children: ReactNode }) {
   return <div className="sticky bottom-[4.5rem] z-10 -mx-4 bg-stone-50/95 px-4 pb-1 pt-3 backdrop-blur">{children}</div>;
 }
 
-const UNIDADES = ["unidad", "bolsa", "m³", "m²", "m", "kg", "barra", "jornal", "día", "viaje", "global"];
-
 const ORDEN_TIPOS: TipoGasto[] = ["material", "mano_obra", "subcontrato", "caja_chica", "transporte"];
+
+/** Texto de un número para un campo (56.5 → "56,5"). */
+const aCampo = (n: number | null | undefined) => (n === null || n === undefined ? "" : String(n).replace(".", ","));
+const redondear = (n: number) => Math.round(n * 100) / 100;
 
 export function NuevoGasto() {
   const { obraId } = useParams();
+  return <FormGasto obraId={obraId!} />;
+}
+
+/** Corregir un gasto ya guardado (mientras el día está abierto). */
+export function CorregirGasto() {
+  const { obraId, gastoId } = useParams();
+  const gasto = useQuery({ queryKey: ["gasto", gastoId], queryFn: () => api<Gasto>(`/api/gastos/${gastoId}`) });
+  if (!gasto.data) {
+    return (
+      <Marco titulo="Corregir gasto" volver={`/obras/${obraId}/hoy`}>
+        {gasto.isLoading && <Cargando />}
+        <MensajeError error={gasto.error} reintentar={() => gasto.refetch()} />
+      </Marco>
+    );
+  }
+  return <FormGasto obraId={obraId!} gasto={gasto.data} />;
+}
+
+const UNIDADES = ["unidad", "bolsa", "m³", "m²", "m", "kg", "barra", "jornal", "día", "viaje", "global"];
+
+/** Gasto = cantidad × precio unitario. Se puede elegir de la lista de precios para no escribir todo. */
+function FormGasto({ obraId, gasto }: { obraId: string; gasto?: Gasto }) {
   const navegar = useNavigate();
   const cliente = useQueryClient();
+  const { usuario } = useSesion();
+  const esDueno = usuario?.rol === "dueno";
+  const obra = useObra(obraId);
   const partidas = usePartidas(obraId);
-  const [cant, setCant] = useState("1");
-  const [unidad, setUnidad] = useState("");
-  const [precio, setPrecio] = useState("");
-  const [tipo, setTipo] = useState<TipoGasto>("material");
-  const [partidaId, setPartidaId] = useState<number | null>(() => ultimaPartida(obraId!));
-  const [descripcion, setDescripcion] = useState("");
-  const [conFactura, setConFactura] = useState(false);
+  const insumos = useInsumos();
+  const moneda = obra.data?.moneda ?? "Bs";
+  // Los gastos viejos solo tienen el total: se corrigen como 1 × total.
+  const [cant, setCant] = useState(gasto ? aCampo(gasto.cantidad ?? 1) : "1");
+  const [unidad, setUnidad] = useState(gasto?.unidad ?? "");
+  const [precio, setPrecio] = useState(gasto ? aCampo(gasto.precio_unitario ?? gasto.monto) : "");
+  const [tipo, setTipo] = useState<TipoGasto>(gasto?.tipo ?? "material");
+  const [partidaId, setPartidaId] = useState<number | null>(() => (gasto ? gasto.partida_id : ultimaPartida(obraId)));
+  const [descripcion, setDescripcion] = useState(gasto?.descripcion ?? "");
+  const [conFactura, setConFactura] = useState(gasto?.con_factura ?? false);
   const [foto, setFoto] = useState<string | null>(null);
-  const [dia, setDia] = useState(hoyISO());
+  const [quitarFoto, setQuitarFoto] = useState(false);
+  const [dia, setDia] = useState(gasto?.fecha ?? hoyISO());
   const [error, setError] = useState<unknown>(null);
   const [enviando, setEnviando] = useState(false);
+  const [insumoId, setInsumoId] = useState<number | null>(gasto?.insumo_id ?? null);
+  const [guardarPrecio, setGuardarPrecio] = useState(true);
+  const [busqueda, setBusqueda] = useState("");
 
+  const listaInsumos = insumos.data ?? [];
+  const insumo = listaInsumos.find((i) => i.id === insumoId) ?? null;
+  const nombreInsumo = insumo?.nombre ?? (insumoId !== null ? gasto?.insumo_nombre : "") ?? "";
   const cantidadNum = Number(leerMonto(cant) ?? 0) || 0;
   const precioNum = Number(leerMonto(precio) ?? 0) || 0;
-  const valor = Math.round(cantidadNum * precioNum * 100) / 100;
+  const valor = redondear(cantidadNum * precioNum);
+  const precioCambio = insumo !== null && precio !== "" && precioNum !== insumo.precio;
+
   const lista = partidas.data ?? [];
-  // Si la partida recordada ya no existe se registra en gastos generales.
+  // Si el trabajo recordado ya no existe se registra en gastos generales.
   const partidaValida = lista.some((p) => p.id === partidaId) ? partidaId : null;
+  const encontrados = filtrarInsumos(listaInsumos, busqueda).slice(0, busqueda ? 8 : 5);
+  const simbolo = moneda === "USD" ? "$us" : "Bs";
+
+  function elegirInsumo(i: Insumo) {
+    setInsumoId(i.id);
+    setUnidad(i.unidad);
+    setPrecio(aCampo(i.precio));
+    setTipo(i.tipo);
+    setBusqueda("");
+  }
 
   async function enviar(e: FormEvent) {
     e.preventDefault();
@@ -141,24 +193,35 @@ export function NuevoGasto() {
     }
     setEnviando(true);
     setError(null);
+    const cuerpo = {
+      fecha: dia,
+      cantidad: leerMonto(cant),
+      unidad: unidad.trim(),
+      precio_unitario: leerMonto(precio),
+      tipo,
+      partida_id: partidaValida,
+      descripcion: descripcion.trim() || nombreInsumo,
+      con_factura: conFactura,
+      foto_base64: foto,
+      insumo_id: insumoId,
+      actualizar_precio: precioCambio && guardarPrecio && esDueno,
+    };
     try {
-      const cuerpo = {
-        fecha: dia,
-        cantidad: leerMonto(cant),
-        unidad: unidad.trim(),
-        precio_unitario: leerMonto(precio),
-        tipo,
-        partida_id: partidaValida,
-        descripcion,
-        con_factura: conFactura,
-        foto_base64: foto,
-      };
-      const texto = `${TIPOS_GASTO[tipo]} ${cant} ${unidad} × ${bs(precioNum)} = ${bs(valor)}${descripcion ? ` · ${descripcion}` : ""}`;
-      const resultado = await registrar(`/api/obras/${obraId}/gastos`, cuerpo, texto);
-      if (partidaValida !== null) recordarPartida(obraId!, partidaValida);
+      if (gasto) {
+        await api(`/api/gastos/${gasto.id}`, "PUT", { ...cuerpo, quitar_foto: quitarFoto });
+        avisar(`Gasto corregido · ${dinero(valor, moneda)}`);
+      } else {
+        const texto = `${TIPOS_GASTO[tipo]} ${cant} ${unidad} × ${dinero(precioNum, moneda)} = ${dinero(valor, moneda)}${
+          cuerpo.descripcion ? ` · ${cuerpo.descripcion}` : ""
+        }`;
+        const resultado = await registrar(`/api/obras/${obraId}/gastos`, cuerpo, texto);
+        avisar(resultado === "enviado" ? `Gasto guardado · ${dinero(valor, moneda)}` : "Guardado en el celular · se enviará solo");
+      }
+      if (partidaValida !== null) recordarPartida(obraId, partidaValida);
       cliente.invalidateQueries({ queryKey: ["dia", obraId] });
+      cliente.invalidateQueries({ queryKey: ["gastos", obraId] });
       cliente.invalidateQueries({ queryKey: ["obras"] });
-      avisar(resultado === "enviado" ? `Gasto guardado · ${bs(valor)}` : "Guardado en el celular · se enviará con señal");
+      if (cuerpo.actualizar_precio) cliente.invalidateQueries({ queryKey: ["insumos"] });
       navegar(`/obras/${obraId}/hoy`);
     } catch (err) {
       setError(err);
@@ -168,9 +231,62 @@ export function NuevoGasto() {
   }
 
   return (
-    <Marco titulo="Nuevo gasto" volver={`/obras/${obraId}/hoy`}>
+    <Marco titulo={gasto ? "Corregir gasto" : "Nuevo gasto"} volver={`/obras/${obraId}/hoy`}>
       <form onSubmit={enviar} className="space-y-4">
+        {gasto?.editado_en && <p className="text-sm text-stone-600">Ya se corrigió antes, el {fecha(gasto.editado_en)}.</p>}
         <Tarjeta className="space-y-4">
+          {insumoId !== null ? (
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <span className="block text-sm font-medium text-stone-800">De la lista de precios</span>
+                <span className="block truncate text-lg font-semibold text-stone-900">{nombreInsumo || "Insumo quitado de la lista"}</span>
+              </div>
+              <Boton type="button" variante="fantasma" onClick={() => setInsumoId(null)}>
+                <IconoCerrar tamano={18} />
+                Cambiar
+              </Boton>
+            </div>
+          ) : (
+            listaInsumos.length > 0 && (
+              <div className="space-y-2">
+                <span className="block text-sm font-medium text-stone-800">Elige de la lista de precios</span>
+                <label className="flex items-center gap-2 rounded-xl border border-stone-300 bg-white px-3">
+                  <IconoBuscar className="text-stone-500" />
+                  <input
+                    value={busqueda}
+                    onChange={(e) => setBusqueda(e.target.value)}
+                    placeholder="Cemento, fierro, albañil…"
+                    className="min-h-12 w-full bg-transparent focus:outline-none"
+                    aria-label="Buscar en la lista de precios"
+                  />
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  {encontrados.map((i) => (
+                    <button
+                      key={i.id}
+                      type="button"
+                      onClick={() => elegirInsumo(i)}
+                      className="min-h-11 rounded-full border border-stone-300 bg-white px-3 text-sm text-stone-800 hover:bg-stone-50 active:scale-[0.98]"
+                    >
+                      {i.nombre} · <span className="tabular-nums">{dinero(i.precio, moneda)}</span>
+                      {i.unidad && ` / ${i.unidad}`}
+                    </button>
+                  ))}
+                </div>
+                <p className="text-xs text-stone-600">O escribe cantidad y precio abajo.</p>
+              </div>
+            )
+          )}
+          {insumos.data && listaInsumos.length === 0 && esDueno && !gasto && (
+            <p className="text-sm text-stone-600">
+              ¿Compras lo mismo seguido?{" "}
+              <Link to="/insumos" className="font-medium text-stone-900 underline">
+                Carga tus precios
+              </Link>{" "}
+              y aquí solo pondrás la cantidad.
+            </p>
+          )}
+
           <div className="grid grid-cols-2 gap-3">
             <Campo etiqueta="Cantidad">
               <Entrada
@@ -179,7 +295,7 @@ export function NuevoGasto() {
                 onChange={(e) => setCant(e.target.value)}
                 onFocus={(e) => e.target.select()}
                 className="text-lg tabular-nums"
-                autoFocus
+                autoFocus={!gasto}
               />
             </Campo>
             <Campo etiqueta="Unidad">
@@ -198,28 +314,35 @@ export function NuevoGasto() {
             </Campo>
           </div>
           <label className="block">
-            <span className="mb-1.5 block text-sm font-medium text-stone-800">Precio unitario</span>
+            <span className="mb-1.5 block text-sm font-medium text-stone-800">Precio por unidad</span>
             <div className="flex items-center rounded-xl border border-stone-300 bg-white focus-within:border-marca-500 focus-within:ring-2 focus-within:ring-marca-500/30">
-              <span className="pl-4 text-xl font-semibold text-stone-500">Bs</span>
+              <span className="pl-4 text-xl font-semibold text-stone-500">{simbolo}</span>
               <input
                 inputMode="decimal"
                 value={precio}
                 onChange={(e) => setPrecio(e.target.value)}
                 placeholder="0,00"
                 className="min-h-14 w-full rounded-xl bg-transparent px-3 text-2xl font-semibold tabular-nums text-stone-900 placeholder:text-stone-300 focus:outline-none"
-                aria-label="Precio unitario en bolivianos"
+                aria-label="Precio por unidad"
               />
             </div>
           </label>
           <div className="flex items-baseline justify-between rounded-xl bg-stone-100 px-4 py-3">
             <span className="text-sm font-medium text-stone-700">Total</span>
             <span className="text-3xl font-semibold tabular-nums text-stone-900" aria-live="polite">
-              {bs(valor)}
+              {dinero(valor, moneda)}
             </span>
           </div>
+          {precioCambio && esDueno && (
+            <Interruptor
+              etiqueta={`Guardar ${dinero(precioNum, moneda)} como nuevo precio (antes ${dinero(insumo!.precio, moneda)})`}
+              activo={guardarPrecio}
+              cambiar={setGuardarPrecio}
+            />
+          )}
 
           <fieldset>
-            <legend className="mb-1.5 text-sm font-medium text-stone-800">Tipo de gasto</legend>
+            <legend className="mb-1.5 text-sm font-medium text-stone-800">¿Qué es?</legend>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
               {ORDEN_TIPOS.map((t) => (
                 <OpcionGrande key={t} activo={tipo === t} onClick={() => setTipo(t)}>
@@ -229,14 +352,11 @@ export function NuevoGasto() {
             </div>
           </fieldset>
 
-          <Campo etiqueta="Partida">
+          <Campo etiqueta="¿Para qué trabajo?">
             {partidas.isLoading ? (
               <div className="h-12 animate-pulse rounded-xl bg-stone-100" />
             ) : (
-              <Selector
-                value={partidaValida ?? ""}
-                onChange={(e) => setPartidaId(e.target.value ? Number(e.target.value) : null)}
-              >
+              <Selector value={partidaValida ?? ""} onChange={(e) => setPartidaId(e.target.value ? Number(e.target.value) : null)}>
                 {!lista.some((p) => p.es_generales) && <option value="">Gastos generales</option>}
                 {lista.map((p) => (
                   <option key={p.id} value={p.es_generales ? "" : p.id}>
@@ -250,11 +370,26 @@ export function NuevoGasto() {
         </Tarjeta>
 
         <Tarjeta className="space-y-4">
-          <Campo etiqueta="Descripción (opcional)">
-            <AreaTexto value={descripcion} onChange={(e) => setDescripcion(e.target.value)} placeholder="Cemento, 10 bolsas" />
+          <Campo etiqueta="Nota (opcional)">
+            <AreaTexto
+              value={descripcion}
+              onChange={(e) => setDescripcion(e.target.value)}
+              placeholder={insumoId !== null ? "Si la dejas vacía se anota el insumo" : "Cemento para la losa"}
+            />
           </Campo>
           <Interruptor etiqueta="Tiene factura" activo={conFactura} cambiar={setConFactura} />
-          <CampoFoto foto={foto} cambiar={setFoto} texto="Foto del comprobante" />
+          {gasto?.foto && !foto && !quitarFoto ? (
+            <div className="flex items-center gap-3 rounded-xl border border-stone-300 bg-white p-2">
+              <img src={`/api/fotos/${gasto.foto}`} alt="Foto guardada" className="h-16 w-16 rounded-lg object-cover" />
+              <span className="flex-1 text-sm text-stone-700">Foto guardada</span>
+              <Boton type="button" variante="fantasma" onClick={() => setQuitarFoto(true)}>
+                <IconoCerrar tamano={18} />
+                Quitar
+              </Boton>
+            </div>
+          ) : (
+            <CampoFoto foto={foto} cambiar={setFoto} texto="Foto del comprobante" />
+          )}
           <Campo etiqueta="Fecha">
             <Entrada type="date" value={dia} max={hoyISO()} onChange={(e) => setDia(e.target.value || hoyISO())} />
           </Campo>
@@ -263,7 +398,13 @@ export function NuevoGasto() {
         <MensajeError error={error} />
         <BarraGuardar>
           <Boton type="submit" grande className="w-full" disabled={enviando}>
-            {enviando ? "Guardando…" : valor > 0 ? `Guardar ${bs(valor)}` : "Guardar gasto"}
+            {enviando
+              ? "Guardando…"
+              : gasto
+                ? `Guardar corrección ${valor > 0 ? dinero(valor, moneda) : ""}`
+                : valor > 0
+                  ? `Guardar ${dinero(valor, moneda)}`
+                  : "Guardar gasto"}
           </Boton>
         </BarraGuardar>
       </form>
@@ -304,7 +445,7 @@ export function NuevoAvance() {
       );
       cliente.invalidateQueries({ queryKey: ["partidas", obraId] });
       cliente.invalidateQueries({ queryKey: ["obras"] });
-      avisar(resultado === "enviado" ? `Avance guardado · ${elegida.nombre} ${porcentaje} %` : "Guardado en el celular · se enviará con señal");
+      avisar(resultado === "enviado" ? `Avance guardado · ${elegida.nombre} ${porcentaje} %` : "Guardado en el celular · se enviará solo");
       navegar(`/obras/${obraId}/hoy`);
     } catch (err) {
       setError(err);
@@ -321,7 +462,7 @@ export function NuevoAvance() {
         <Tarjeta>
           <EstadoVacio
             icono={<IconoLadrillos tamano={28} />}
-            texto="Esta obra todavía no tiene partidas para registrar avance."
+            texto="Esta obra todavía no tiene trabajos para registrar avance."
             accion={
               <BotonEnlace a={`/obras/${obraId}/hoy`} variante="secundario">
                 Volver
@@ -333,7 +474,7 @@ export function NuevoAvance() {
       {lista.length > 0 && (
         <form onSubmit={enviar} className="space-y-4">
           <Tarjeta className="space-y-2">
-            <h2 className="text-sm font-medium text-stone-800">¿Qué partida avanzó?</h2>
+            <h2 className="text-sm font-medium text-stone-800">¿Qué trabajo avanzó?</h2>
             <div className="space-y-2">
               {lista.map((p) => {
                 const activo = p.id === partidaId;
@@ -395,7 +536,7 @@ export function NuevoAvance() {
           <MensajeError error={error} />
           <BarraGuardar>
             <Boton type="submit" grande className="w-full" disabled={!elegida || enviando}>
-              {enviando ? "Guardando…" : elegida ? `Guardar avance ${porcentaje} %` : "Elige una partida"}
+              {enviando ? "Guardando…" : elegida ? `Guardar avance ${porcentaje} %` : "Elige un trabajo"}
             </Boton>
           </BarraGuardar>
         </form>

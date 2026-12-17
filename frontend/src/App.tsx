@@ -6,7 +6,8 @@ import { ProveedorSesion, useSesion } from "./sesion";
 import { Ingresar, Registro } from "./paginas/Ingresar";
 import { Inicio, MisObras } from "./paginas/Obras";
 import { Hoy } from "./paginas/Hoy";
-import { NuevoAvance, NuevoGasto } from "./paginas/Registrar";
+import { CorregirGasto, NuevoAvance, NuevoGasto } from "./paginas/Registrar";
+import { Insumos } from "./paginas/Insumos";
 import { DetalleObra } from "./paginas/DetalleObra";
 import { FormObra } from "./paginas/FormObra";
 import { Partidas } from "./paginas/Partidas";
@@ -52,6 +53,8 @@ export function App() {
             <Route path="/obras" element={<ConSesion><MisObras /></ConSesion>} />
             <Route path="/obras/:obraId/hoy" element={<ConSesion><Hoy /></ConSesion>} />
             <Route path="/obras/:obraId/gasto" element={<ConSesion><NuevoGasto /></ConSesion>} />
+            <Route path="/obras/:obraId/gasto/:gastoId" element={<ConSesion><CorregirGasto /></ConSesion>} />
+            <Route path="/insumos" element={<ConSesion><Insumos /></ConSesion>} />
             <Route path="/obras/:obraId/avance" element={<ConSesion><NuevoAvance /></ConSesion>} />
             <Route path="/cuenta" element={<ConSesion><Cuenta /></ConSesion>} />
 

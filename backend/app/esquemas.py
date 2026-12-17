@@ -18,6 +18,7 @@ DineroOpcional = Annotated[
 ]
 MontoEntrada = Annotated[Decimal, Field(ge=0, max_digits=14, decimal_places=2)]
 TipoGasto = Literal["material", "mano_obra", "subcontrato", "caja_chica", "transporte"]
+TipoInsumo = Literal["material", "mano_obra", "subcontrato", "transporte"]
 Moneda = Literal["Bs", "USD"]
 
 
@@ -198,6 +199,10 @@ class GastoEntrada(BaseModel):
     con_factura: bool = False
     foto_base64: str | None = None
     id_cliente: str | None = Field(default=None, max_length=64)
+    # Gasto elegido de la lista de precios.
+    insumo_id: int | None = None
+    # Guardar el precio pagado como nuevo precio del insumo en la lista.
+    actualizar_precio: bool = False
 
     @model_validator(mode="after")
     def _total(self):
@@ -207,7 +212,15 @@ class GastoEntrada(BaseModel):
             self.monto = total_gasto(self.cantidad, self.precio_unitario)
         if self.monto is None or self.monto <= 0:
             raise ValueError("El total debe ser mayor a cero")
+        if self.actualizar_precio and self.insumo_id is None:
+            raise ValueError("Elige el insumo cuyo precio quieres actualizar")
         return self
+
+
+class GastoEdicion(GastoEntrada):
+    """Corrección de un gasto: se manda completo (la foto solo si se cambia)."""
+
+    quitar_foto: bool = False
 
 
 class GastoSalida(Modelo):
@@ -229,6 +242,10 @@ class GastoSalida(Modelo):
     creado_en: datetime
     anulado: bool
     motivo_anulacion: str
+    insumo_id: int | None = None
+    insumo_nombre: str = ""
+    insumo_unidad: str = ""
+    editado_en: datetime | None = None
 
 
 class ImportarGastosEntrada(BaseModel):
@@ -263,6 +280,38 @@ class ResultadoImportacion(BaseModel):
 
 class Anulacion(BaseModel):
     motivo: str = Field(min_length=3, max_length=500)
+
+
+# --- Insumos ---
+
+
+class InsumoEntrada(BaseModel):
+    nombre: str = Field(min_length=1, max_length=160)
+    unidad: str = Field(default="", max_length=20)
+    precio: MontoEntrada
+    tipo: TipoInsumo = "material"
+    proveedor: str = Field(default="", max_length=160)
+
+
+class InsumoSalida(Modelo):
+    id: int
+    nombre: str
+    unidad: str
+    precio: Dinero
+    tipo: str
+    proveedor: str
+    actualizado_en: datetime
+
+
+class InsumosVarios(BaseModel):
+    """Varios insumos de una vez (ej. pegados desde Excel). Si el nombre ya existe, se actualiza."""
+
+    insumos: list[InsumoEntrada] = Field(min_length=1, max_length=2000)
+
+
+class ResultadoInsumosVarios(BaseModel):
+    nuevos: int
+    actualizados: int
 
 
 # --- Día ---

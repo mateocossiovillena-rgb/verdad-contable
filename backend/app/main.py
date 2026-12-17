@@ -7,7 +7,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from app import config
-from app.rutas import cronograma, obras, personal, registros, sesion
+from app.rutas import cronograma, insumos, obras, personal, registros, sesion
 
 
 @asynccontextmanager
@@ -29,6 +29,7 @@ app.include_router(sesion.rutas)
 app.include_router(obras.rutas)
 app.include_router(registros.rutas)
 app.include_router(cronograma.rutas)
+app.include_router(insumos.rutas)
 app.include_router(personal.rutas)
 app.include_router(personal.webhooks)
 

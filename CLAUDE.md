@@ -26,7 +26,7 @@ No volver a agregar hitos, cierre del día, pantalla de alertas, estimación des
 (este último vive solo en la rama `kit-tcm`) salvo que el usuario lo pida.
 
 ### Versión 2 (no construir todavía)
-3. **Súper de insumos / marketplace**: ferreterías y proveedores locales publican y actualizan sus propios
+3. **Súper de insumos / marketplace** (hoy existe la lista de precios propia de cada dueño, `Insumo`): ferreterías y proveedores locales publican y actualizan sus propios
    precios; el presupuesto de las fases pendientes se recalcula con precios vivos.
 4. Cotizaciones rápidas de subcontratistas (plomería, carpintería, mampostería) para tener un número externo
    con el cual compararse.
@@ -76,6 +76,13 @@ Ver docs/plan-mvp.md. Python 3.12 en local y en producción.
       Falta para usarlo de verdad: Render activo, BIRD_API_KEY y BIRD_WEBHOOK_SECRET, webhook de Bird a
       `https://<dominio>/webhooks/bird`, plantilla `reporte_diario_tarde` aprobada, saldo en Bird y
       ANTHROPIC_API_KEY (~US$5/mes para 3 personas). Nunca poner esas claves en el repo.
+- [x] Lista de precios de insumos (pantalla "Precios", `Insumo`, `rutas/insumos.py`): el dueño agrega, cambia,
+      quita o pega desde Excel (Nombre, Unidad, Precio, Dónde se compra); el encargado la consulta. Al registrar
+      un gasto se elige el insumo (llena unidad, precio y tipo; `Gasto.insumo_id`) y se puede guardar el precio
+      pagado como nuevo. El cronograma sugiere la lista al escribir materiales. Gastos corregibles
+      (`PUT /gastos/{id}`; dueño: todos, encargado: los suyos; `editado_en`/`editado_por`). La cola sin señal
+      también guarda si el servidor responde 5xx. Interfaz con palabras de obra (trabajo, etapa, ritmo,
+      rendimiento de la plata) en vez de partida/fase/SPI/CPI. Migración `c5a1d9e7f302` (después de `e4a8c1f3b927`). 110 tests con Personal.
 - [ ] Prueba en celular real (al sol, con señal débil) antes de pasar el link a constructores.
 - [ ] Fase 3: piloto con 2 constructores → docs/piloto.md
 - Entorno local: `backend/.venv` (`pip install -r requirements-dev.txt`), `iniciar.bat`; demo con

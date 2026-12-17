@@ -173,6 +173,22 @@ export const IconoLista = (p: Props) => (
   </Icono>
 );
 
+/** Caja: la lista de insumos. */
+export const IconoInsumos = (p: Props) => (
+  <Icono {...p}>
+    <path d="M21 8 12 3 3 8v8l9 5 9-5V8z" />
+    <path d="M3 8l9 5 9-5" />
+    <path d="M12 13v8" />
+  </Icono>
+);
+
+export const IconoBuscar = (p: Props) => (
+  <Icono {...p}>
+    <circle cx="11" cy="11" r="7" />
+    <path d="m20 20-3.5-3.5" />
+  </Icono>
+);
+
 export const IconoPersonal = (p: Props) => (
   <Icono {...p}>
     <circle cx="9" cy="8" r="3.5" />

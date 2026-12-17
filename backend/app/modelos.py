@@ -18,8 +18,8 @@ ROL_ENCARGADO = "encargado"
 TIPOS_GASTO = {
     "material": "Material",
     "mano_obra": "Mano de obra",
-    "subcontrato": "Subcontrato",
-    "caja_chica": "Caja chica",
+    "subcontrato": "Contratista",
+    "caja_chica": "Gastos menores",
     "transporte": "Transporte",
 }
 
@@ -131,10 +131,45 @@ class Gasto(Base):
     foto: Mapped[str | None] = mapped_column(String(80))
     usuario_id: Mapped[int] = mapped_column(ForeignKey("usuario.id"))
     id_cliente: Mapped[str | None] = mapped_column(String(64), unique=True)
+    # Si el gasto se cargó desde la lista de insumos: cuál, cuánto y a qué precio se pagó.
+    insumo_id: Mapped[int | None] = mapped_column(ForeignKey("insumo.id", ondelete="SET NULL"))
+    cantidad: Mapped[Decimal | None] = mapped_column(Numeric(14, 3))
+    precio_unitario: Mapped[Decimal | None] = mapped_column(DINERO)
     creado_en: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
+    # Última corrección (los gastos se pueden corregir mientras el día está abierto).
+    editado_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    editado_por: Mapped[int | None] = mapped_column(ForeignKey("usuario.id"))
     anulado: Mapped[bool] = mapped_column(Boolean, default=False)
     motivo_anulacion: Mapped[str] = mapped_column(Text, default="")
     anulado_por: Mapped[int | None] = mapped_column(ForeignKey("usuario.id"))
+
+
+TIPOS_INSUMO = {
+    "material": "Material",
+    "mano_obra": "Mano de obra",
+    "subcontrato": "Contratista",
+    "transporte": "Transporte",
+}
+
+
+class Insumo(Base):
+    """Material, mano de obra o servicio con su precio, en la lista de cada dueño.
+
+    Sirve para cargar gastos y materiales del cronograma sin escribir todo cada vez. No se borra: se
+    desactiva, así los gastos viejos siguen sabiendo de qué insumo eran.
+    """
+
+    __tablename__ = "insumo"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    dueno_id: Mapped[int] = mapped_column(ForeignKey("usuario.id", ondelete="CASCADE"), index=True)
+    nombre: Mapped[str] = mapped_column(String(160))
+    unidad: Mapped[str] = mapped_column(String(20), default="")
+    precio: Mapped[Decimal] = mapped_column(DINERO)
+    tipo: Mapped[str] = mapped_column(String(20), default="material")
+    proveedor: Mapped[str] = mapped_column(String(160), default="")
+    activo: Mapped[bool] = mapped_column(Boolean, default=True)
+    actualizado_en: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
 
 
 # --- Cronograma ---

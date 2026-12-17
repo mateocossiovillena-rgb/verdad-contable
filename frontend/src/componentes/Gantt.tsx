@@ -50,7 +50,7 @@ function anchoDia(totalDias: number): number {
 }
 
 function textoHolgura(dias: number): string {
-  if (dias === 0) return "Ruta crítica: si se atrasa, se atrasa la entrega";
+  if (dias === 0) return "No puede atrasarse: si se atrasa, se atrasa la entrega";
   return `Puede atrasarse ${dias} ${dias === 1 ? "día" : "días"} sin mover la entrega`;
 }
 
@@ -69,7 +69,7 @@ export function Gantt({
   const [soloCriticas, setSoloCriticas] = useState(false);
   const todas = cronograma.fases.flatMap((f) => f.actividades);
   if (todas.length === 0) {
-    return <p className="text-sm text-stone-500">Agrega actividades para ver la línea de tiempo.</p>;
+    return <p className="text-sm text-stone-500">Agrega trabajos para ver la línea de tiempo.</p>;
   }
   const fases = cronograma.fases
     .map((f) => ({ ...f, actividades: soloCriticas ? f.actividades.filter((a) => a.critica) : f.actividades }))
@@ -107,7 +107,7 @@ export function Gantt({
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm text-stone-600">
             <span className="font-semibold tabular-nums text-red-700">{criticas}</span> de{" "}
-            <span className="tabular-nums">{todas.length}</span> actividades están en la ruta crítica.
+            <span className="tabular-nums">{todas.length}</span> trabajos no pueden atrasarse sin atrasar la entrega.
           </p>
           <button
             type="button"
@@ -117,7 +117,7 @@ export function Gantt({
               soloCriticas ? "border-red-300 bg-red-50 text-red-800" : "border-stone-300 bg-white text-stone-700 hover:bg-stone-50"
             }`}
           >
-            {soloCriticas ? "Ver todas" : "Solo ruta crítica"}
+            {soloCriticas ? "Ver todos" : "Solo los que no pueden atrasarse"}
           </button>
         </div>
       )}

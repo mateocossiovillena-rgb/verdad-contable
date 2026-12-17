@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { api } from "../api";
-import { DIAS_POR_UNIDAD, dinero, duracionTexto, fecha, indice, leerMonto, pct, sumarDias } from "../formato";
+import { DIAS_POR_UNIDAD, dinero, duracionTexto, fecha, leerMonto, pct, sumarDias } from "../formato";
 import type { Actividad, Cronograma, Fase, IndicadoresObra, Recurso, TipoRecurso, UnidadDuracion } from "../tipos";
 import { Curva } from "../componentes/Curva";
 import { Gantt } from "../componentes/Gantt";
@@ -36,6 +36,7 @@ import {
   TONO_SEMAFORO,
   type Tono,
 } from "../componentes/ui";
+import { normalizar, useInsumos } from "./Insumos";
 import { useIndicadores } from "./Partidas";
 
 const FASES_SUGERIDAS = ["Obra gruesa", "Instalaciones", "Acabados"];
@@ -63,7 +64,7 @@ function useCambio(obraId: string | undefined) {
 
 type Vista = "resumen" | "cronograma";
 
-/** Página de la obra: resumen de valor ganado y cronograma con fases y actividades. */
+/** Página de la obra: resumen (valor ganado) y cronograma con fases y actividades. */
 export function DetalleObra() {
   const { obraId } = useParams();
   const [parametros, setParametros] = useSearchParams();
@@ -111,11 +112,11 @@ export function DetalleObra() {
                   <Dato titulo="Inicio" valor={fecha(c.obra.fecha_inicio)} />
                   <Dato titulo="Fin según cronograma" valor={fecha(c.obra.fecha_fin)} />
                   <Dato titulo="Presupuesto total" valor={dinero(c.obra.presupuesto_total, c.obra.moneda)} />
-                  <Dato titulo="Mano de obra (actividades)" valor={dinero(c.costo_mano_obra, c.obra.moneda)} />
-                  <Dato titulo="Materiales (actividades)" valor={dinero(c.costo_materiales, c.obra.moneda)} />
-                  <Dato titulo="Costo total de actividades" valor={dinero(c.costo_total, c.obra.moneda)} />
+                  <Dato titulo="Mano de obra (trabajos)" valor={dinero(c.costo_mano_obra, c.obra.moneda)} />
+                  <Dato titulo="Materiales (trabajos)" valor={dinero(c.costo_materiales, c.obra.moneda)} />
+                  <Dato titulo="Costo de todos los trabajos" valor={dinero(c.costo_total, c.obra.moneda)} />
                   <p className="col-span-full text-xs text-stone-600">
-                    Cada actividad es también una partida: ahí el encargado registra sus gastos y su avance.
+                    En cada trabajo el encargado anota lo que se gasta y cuánto se avanzó.
                   </p>
                 </div>
               </Tarjeta>
@@ -125,7 +126,7 @@ export function DetalleObra() {
                 <Gantt cronograma={c} />
               </Tarjeta>
 
-              <h2 className="pt-2 text-lg font-semibold tracking-tight text-stone-900">Fases y actividades</h2>
+              <h2 className="pt-2 text-lg font-semibold tracking-tight text-stone-900">Etapas y trabajos</h2>
               {c.fases.map((f, i) => (
                 <TarjetaFase key={f.id} obraId={obraId!} cronograma={c} fase={f} posicion={i} />
               ))}
@@ -164,30 +165,35 @@ function Resumen({ obraId }: { obraId: string }) {
     problema: "border-l-red-600",
     neutro: "border-l-stone-300",
   };
-  const indices: { sigla: string; valor: string; tono: Tono; explicacion: string }[] = [
+  // Los índices del valor ganado (SPI, CPI, SV, CV) dichos con palabras de obra.
+  const indices: { sigla: string; titulo: string; valor: string; tono: Tono; explicacion: string }[] = [
     {
       sigla: "SPI",
-      valor: indice(i.spi),
+      titulo: "Ritmo",
+      valor: pct(i.spi),
       tono: tonoIndice(i.spi, d),
-      explicacion: "Cronograma: menos de 1 = vas atrasado.",
+      explicacion: "De lo que tenías que avanzar a hoy, cuánto avanzaste. Menos de 100 % = vas atrasado.",
     },
     {
       sigla: "CPI",
-      valor: indice(i.cpi),
+      titulo: "Rendimiento de la plata",
+      valor: pct(i.cpi),
       tono: tonoIndice(i.cpi, d),
-      explicacion: "Costo: menos de 1 = gastas más de lo que avanzas.",
+      explicacion: `Por cada ${dinero(100, m)} gastados, cuánto quedó hecho en obra. Menos de 100 % = se va plata de más.`,
     },
     {
       sigla: "SV",
-      valor: dinero(i.sv, m),
+      titulo: i.sv < 0 ? "Atraso en plata" : "Adelanto en plata",
+      valor: dinero(Math.abs(i.sv), m),
       tono: i.pv === 0 ? "neutro" : i.sv < 0 ? "atencion" : "bien",
-      explicacion: "Lo avanzado menos lo planificado, en dinero.",
+      explicacion: "Lo que vale lo hecho comparado con lo que debía estar hecho a hoy.",
     },
     {
       sigla: "CV",
-      valor: dinero(i.cv, m),
+      titulo: i.cv < 0 ? "Gastado de más" : "Ahorro",
+      valor: dinero(Math.abs(i.cv), m),
       tono: i.ac === 0 ? "neutro" : i.cv < 0 ? "atencion" : "bien",
-      explicacion: "Lo avanzado menos lo gastado, en dinero.",
+      explicacion: "Lo que vale lo hecho comparado con lo que gastaste.",
     },
   ];
 
@@ -241,7 +247,7 @@ function Resumen({ obraId }: { obraId: string }) {
           </BotonEnlace>
           <BotonEnlace a={`/obras/${obraId}/partidas`} variante="secundario">
             <IconoLadrillos />
-            Partidas
+            Trabajos
           </BotonEnlace>
           <BotonEnlace a={`/obras/${obraId}/gastos`} variante="secundario">
             <IconoRecibo />
@@ -250,12 +256,14 @@ function Resumen({ obraId }: { obraId: string }) {
         </div>
 
         <Tarjeta className="p-0">
-          <h2 className="px-4 pb-1 pt-4 font-semibold text-stone-900">Índices de valor ganado</h2>
+          <h2 className="px-4 pb-1 pt-4 font-semibold text-stone-900">¿Cómo va la obra?</h2>
           <ul className="divide-y divide-stone-100">
             {indices.map((x) => (
               <li key={x.sigla} className="flex items-center justify-between gap-3 px-4 py-3">
                 <div className="min-w-0">
-                  <div className="text-sm font-semibold text-stone-900">{x.sigla}</div>
+                  <div className="text-sm font-semibold text-stone-900" title={x.sigla}>
+                    {x.titulo}
+                  </div>
                   <div className="text-sm text-stone-600">{x.explicacion}</div>
                 </div>
                 <div className="flex shrink-0 flex-col items-end gap-1">
@@ -270,7 +278,7 @@ function Resumen({ obraId }: { obraId: string }) {
         {d.partidas.length > 0 && (
           <Tarjeta className="p-0">
             <div className="flex items-center justify-between px-4 pb-1 pt-4">
-              <h2 className="font-semibold text-stone-900">Partidas</h2>
+              <h2 className="font-semibold text-stone-900">Trabajos</h2>
               <Link to={`/obras/${obraId}/partidas`} className="inline-flex items-center gap-1 text-sm font-medium text-stone-700 hover:text-stone-900">
                 Ver todas <IconoAdelante tamano={16} />
               </Link>
@@ -321,10 +329,10 @@ function NuevaFase({ obraId, existentes }: { obraId: string; existentes: string[
           if (nombre.trim()) crear(nombre.trim());
         }}
       >
-        <Entrada value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Nombre de la nueva fase" />
+        <Entrada value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Nombre de la nueva etapa" />
         <Boton type="submit" disabled={cambio.isPending || !nombre.trim()} className="shrink-0">
           <IconoMas tamano={18} />
-          Fase
+          Etapa
         </Boton>
       </form>
       {existentes.length === 0 && sugeridas.length > 0 && (
@@ -415,7 +423,7 @@ function TarjetaFase({
           >
             <IconoLapiz tamano={18} />
           </BotonIcono>
-          <BotonIcono titulo="Borrar fase" onClick={() => setConfirmarBorrar(true)}>
+          <BotonIcono titulo="Borrar etapa" onClick={() => setConfirmarBorrar(true)}>
             <IconoBasura tamano={18} />
           </BotonIcono>
         </div>
@@ -424,8 +432,8 @@ function TarjetaFase({
       {confirmarBorrar && (
         <div className="space-y-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-900">
           <p>
-            ¿Borrar la fase «{fase.nombre}»
-            {fase.actividades.length > 0 && ` y sus ${fase.actividades.length} actividad(es)`}?
+            ¿Borrar la etapa «{fase.nombre}»
+            {fase.actividades.length > 0 && ` y sus ${fase.actividades.length} trabajo(s)`}?
           </p>
           <div className="flex gap-2">
             <Boton
@@ -444,7 +452,7 @@ function TarjetaFase({
       <MensajeError error={cambio.error} />
 
       {fase.actividades.length === 0 && formulario === null && (
-        <p className="text-sm text-stone-600">Sin actividades todavía.</p>
+        <p className="text-sm text-stone-600">Sin trabajos todavía.</p>
       )}
       <ul className="divide-y divide-stone-100">
         {fase.actividades.map((a) =>
@@ -468,7 +476,7 @@ function TarjetaFase({
       ) : (
         <Boton variante="secundario" className="w-full" onClick={() => setFormulario("nueva")}>
           <IconoMas tamano={18} />
-          Actividad
+          Trabajo
         </Boton>
       )}
     </Tarjeta>
@@ -490,7 +498,7 @@ function FilaActividad({
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-2">
           <span className="truncate font-medium text-stone-900">{a.nombre}</span>
-          {a.critica && <Pildora tono="problema">Ruta crítica</Pildora>}
+          {a.critica && <Pildora tono="problema">No puede atrasarse</Pildora>}
         </div>
         <div className="text-sm tabular-nums text-stone-600">
           {duracionTexto(a)} · {fecha(a.fecha_inicio)} – {fecha(a.fecha_fin)}
@@ -509,7 +517,7 @@ function FilaActividad({
           </div>
         )}
       </div>
-      <BotonIcono titulo="Editar actividad" onClick={alEditar}>
+      <BotonIcono titulo="Cambiar trabajo" onClick={alEditar}>
         <IconoLapiz tamano={18} />
       </BotonIcono>
     </li>
@@ -579,7 +587,7 @@ function FormActividad({
 
   return (
     <form onSubmit={enviar} className="space-y-3 rounded-xl border border-stone-200 bg-stone-50 p-3">
-      <Campo etiqueta="Actividad">
+      <Campo etiqueta="Trabajo">
         <Entrada value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Muros de ladrillo" required autoFocus />
       </Campo>
       <div className="grid grid-cols-2 gap-3">
@@ -613,7 +621,7 @@ function FormActividad({
         </Campo>
       </div>
       {actividad && cronograma.fases.length > 1 && (
-        <Campo etiqueta="Fase">
+        <Campo etiqueta="Etapa">
           <Selector value={fase} onChange={(e) => setFase(Number(e.target.value))}>
             {cronograma.fases.map((f) => (
               <option key={f.id} value={f.id}>
@@ -625,7 +633,7 @@ function FormActividad({
       )}
       {opciones.length > 0 && (
         <fieldset>
-          <legend className="mb-1 text-sm font-medium text-stone-800">Empieza después de (predecesoras)</legend>
+          <legend className="mb-1 text-sm font-medium text-stone-800">Empieza cuando terminen</legend>
           <div className="max-h-48 space-y-2 overflow-y-auto rounded-xl border border-stone-200 bg-white p-2">
             {opciones.map((g) => (
               <div key={g.fase.id}>
@@ -655,7 +663,7 @@ function FormActividad({
       <SeccionRecursos tipo="mano_obra" filas={recursos} cambiar={setRecursos} dias={dias} moneda={cronograma.obra.moneda} />
       <SeccionRecursos tipo="material" filas={recursos} cambiar={setRecursos} dias={dias} moneda={cronograma.obra.moneda} />
       <div className="flex justify-between rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm">
-        <span className="text-stone-600">Costo de la actividad</span>
+        <span className="text-stone-600">Costo del trabajo</span>
         <span className="font-semibold tabular-nums text-stone-900">
           {dinero(
             recursos.reduce((suma, r) => suma + costoFila(r, dias), 0),
@@ -666,7 +674,7 @@ function FormActividad({
       <MensajeError error={cambio.error} />
       <div className="flex flex-wrap gap-2">
         <Boton type="submit" disabled={cambio.isPending}>
-          {cambio.isPending ? "Guardando…" : actividad ? "Guardar" : "Agregar actividad"}
+          {cambio.isPending ? "Guardando…" : actividad ? "Guardar" : "Agregar trabajo"}
         </Boton>
         <Boton type="button" variante="secundario" onClick={alTerminar}>
           Cancelar
@@ -751,6 +759,18 @@ function SeccionRecursos({
   const esManoObra = tipo === "mano_obra";
   const actualizar = (clave: string, cambios: Partial<FilaRecurso>) =>
     cambiar(filas.map((f) => (f.clave === clave ? { ...f, ...cambios } : f)));
+  // Lo que ya está en la lista de precios aparece al escribir y llena unidad y precio solo.
+  const insumos = (useInsumos().data ?? []).filter((i) => (esManoObra ? i.tipo === "mano_obra" : i.tipo !== "mano_obra"));
+  const idLista = `insumos-${tipo}`;
+  function escribirNombre(f: FilaRecurso, nombre: string) {
+    const elegido = insumos.find((i) => normalizar(i.nombre) === normalizar(nombre));
+    actualizar(
+      f.clave,
+      elegido
+        ? { descripcion: elegido.nombre, unidad: f.unidad || elegido.unidad, precio_unitario: String(elegido.precio).replace(".", ",") }
+        : { descripcion: nombre },
+    );
+  }
   const subtotal = propias.reduce((suma, f) => suma + costoFila(f, dias), 0);
 
   return (
@@ -764,7 +784,8 @@ function SeccionRecursos({
           <div className="flex gap-2">
             <Entrada
               value={f.descripcion}
-              onChange={(e) => actualizar(f.clave, { descripcion: e.target.value })}
+              list={idLista}
+              onChange={(e) => escribirNombre(f, e.target.value)}
               placeholder={esManoObra ? "Cargo (ej. Albañil)" : "Material (ej. Cemento)"}
               aria-label={esManoObra ? "Cargo" : "Material"}
               required
@@ -801,7 +822,7 @@ function SeccionRecursos({
                   onChange={(e) => actualizar(f.clave, { por_dia: e.target.value === "dia" })}
                 >
                   <option value="dia">Por día</option>
-                  <option value="total">Por la actividad</option>
+                  <option value="total">Por todo el trabajo</option>
                 </Selector>
               </Campo>
               <Subtotal valor={costoFila(f, dias)} moneda={moneda} detalle={f.por_dia ? `× ${dias} día(s)` : undefined} />
@@ -838,6 +859,13 @@ function SeccionRecursos({
           )}
         </div>
       ))}
+      <datalist id={idLista}>
+        {insumos.map((i) => (
+          <option key={i.id} value={i.nombre}>
+            {`${dinero(i.precio, moneda)}${i.unidad ? ` / ${i.unidad}` : ""}`}
+          </option>
+        ))}
+      </datalist>
       <Boton type="button" variante="secundario" className="w-full" onClick={() => cambiar([...filas, filaVacia(tipo)])}>
         <IconoMas tamano={18} />
         {esManoObra ? "Agregar mano de obra" : "Agregar material"}

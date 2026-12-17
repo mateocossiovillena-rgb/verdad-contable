@@ -60,7 +60,7 @@ export function Curva({ puntos, corte }: { puntos: PuntoCurva[]; corte: string }
         </span>
         <span>
           <span className="mr-1 inline-block w-4 border-t-[3px] border-emerald-600 align-middle" />
-          Avanzado (valor ganado)
+          Lo que vale lo hecho
         </span>
         <span>
           <span className="mr-1 inline-block w-4 border-t-[3px] border-marca-600 align-middle" />

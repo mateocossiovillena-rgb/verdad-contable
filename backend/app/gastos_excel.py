@@ -101,7 +101,7 @@ def plantilla(partidas: list[Partida], moneda: str) -> BytesIO:
         "Una fila por gasto. El total se calcula solo: cantidad × precio unitario.",
         "Fecha: día del gasto (dd/mm/aaaa). No se aceptan fechas futuras.",
         "Trabajo: elige de la lista. Si lo dejas vacío, va a Gastos generales.",
-        "Tipo: Material, Mano de obra, Subcontrato, Caja chica o Transporte.",
+        "Tipo: Material, Mano de obra, Contratista, Gastos menores o Transporte.",
         "Cantidad y precio unitario: obligatorios y mayores a cero. Unidad: bolsa, m³, día, viaje…",
         "Con factura: Sí o No (vacío = No).",
         "Al subir el archivo verás una vista previa; nada se guarda hasta que confirmes.",
@@ -229,6 +229,8 @@ def leer(contenido: bytes, partidas: list[Partida], generales: Partida, hoy: dat
     por_nombre = {_sin_tildes(p.nombre): p for p in partidas}
     tipos = {_sin_tildes(etiqueta): clave for clave, etiqueta in TIPOS_GASTO.items()}
     tipos.update({clave: clave for clave in TIPOS_GASTO})
+    # Nombres anteriores, para planillas bajadas antes del cambio.
+    tipos.update({"subcontrato": "subcontrato", "caja chica": "caja_chica"})
 
     filas: list[FilaLeida] = []
     for numero, celdas in enumerate(hoja.iter_rows(min_row=2, max_col=len(COLUMNAS), values_only=True), 2):

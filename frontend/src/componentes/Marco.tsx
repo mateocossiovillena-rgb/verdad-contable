@@ -10,7 +10,7 @@ import {
   type Pendiente,
 } from "../cola";
 import { useSesion } from "../sesion";
-import { IconoAlerta, IconoAtras, IconoCuenta, IconoObras, IconoPersonal, IconoSinSenal } from "./iconos";
+import { IconoAlerta, IconoAtras, IconoCuenta, IconoInsumos, IconoObras, IconoPersonal, IconoSinSenal } from "./iconos";
 import { Avisos } from "./ui";
 
 /** Estructura de cada pantalla: barra superior, contenido y menú inferior. */
@@ -68,6 +68,10 @@ function MenuInferior() {
         <NavLink to="/obras" className={clase}>
           <IconoObras tamano={22} />
           Obras
+        </NavLink>
+        <NavLink to="/insumos" className={clase}>
+          <IconoInsumos tamano={22} />
+          Precios
         </NavLink>
         {usuario?.rol === "dueno" && (
           <NavLink to="/personal" className={clase}>
